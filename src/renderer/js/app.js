@@ -239,6 +239,8 @@ async function recompute(opts = {}) {
 function shortErr(msg) {
   if (/not mapped|not found|no route|position/i.test(msg)) return 'Punkt liegt zu weit weg von einem Weg';
   if (/watchdog|killed/i.test(msg)) return 'kein passender Wanderweg gefunden – Ziel evtl. schwer erreichbar oder schwieriger als eingestellt. Tipp: Zwischenpunkt auf einen Weg setzen oder unter „Tempo, Pausen & Wegwahl“ schwierigere Wege erlauben';
+  if (/minutely.*limit/i.test(msg)) return 'zu viele Anfragen in kurzer Zeit – in einer Minute nochmal versuchen';
+  if (/(daily|hourly).*limit/i.test(msg)) return 'Tageslimit des Dienstes erreicht – morgen wieder verfügbar';
   if (/timeout|busy|aborted/i.test(msg)) return 'Routing-Server antwortet nicht – später nochmal versuchen';
   if (/net::|fetch|ENOTFOUND|ECONN/i.test(msg)) return 'keine Internetverbindung';
   return msg.slice(0, 80);
