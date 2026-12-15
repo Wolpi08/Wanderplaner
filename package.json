@@ -1,0 +1,61 @@
+{
+  "name": "wanderplaner",
+  "productName": "Wanderplaner",
+  "version": "0.1.0",
+  "description": "Wanderungen am PC planen: Karte, Höhenprofil, Gehzeit, Wetter, Ausrüstung, Garmin-Export",
+  "type": "module",
+  "main": "src/main/main.js",
+  "author": {
+    "name": "Wanderplaner",
+    "email": "wanderplaner@localhost"
+  },
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "vendor": "node scripts/vendor.js",
+    "dist": "node scripts/vendor.js && electron-builder --linux deb"
+  },
+  "build": {
+    "appId": "de.wanderplaner.app",
+    "productName": "Wanderplaner",
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/*.map"
+    ],
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "category": "Utility",
+      "icon": "build/icons",
+      "synopsis": "Wanderungen planen und auf die Garmin übertragen",
+      "executableName": "wanderplaner"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    },
+    "publish": null
+  },
+  "dependencies": {
+    "@garmin/fitsdk": "^21.223.0",
+    "suncalc": "^1.9.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "maplibre-gl": "^5.24.2",
+    "playwright-core": "^1.66.0"
+  },
+  "homepage": "https://wanderplaner.local"
+}

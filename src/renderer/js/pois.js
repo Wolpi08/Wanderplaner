@@ -1,0 +1,85 @@
+// Gipfel, Hütten, Wasserstellen usw. entlang der Route (Daten: OpenStreetMap).
+import { call } from './api.js';
+import { nearestIndex, simplifiedLine } from './analysis.js';
+import { h, fmtInt, fmtKm, fmtTime, esc } from './util.js';
+
+const MAX_DIST = { peak: 120, saddle: 60, hut: 150, shelter: 80, water: 60, spring: 60, food: 80, bus: 300, train: 400, lift: 200 };
+
+function classify(t) {
+  if (t.natural === 'peak') return 'peak';
+  if (t.natural === 'saddle') return 'saddle';
+  if (t.tourism === 'alpine_hut' || t.tourism === 'wilderness_hut') return 'hut';
+  if (t.amenity === 'shelter') return 'shelter';
+  if (t.amenity === 'drinking_water') return 'water';
+  if (t.natural === 'spring') return 'spring';
+  if (['restaurant', 'cafe', 'biergarten'].includes(t.amenity)) return 'food';
+  if (t.highway === 'bus_stop') return 'bus';
+  if (t.railway === 'station' || t.railway === 'halt') return 'train';
+  if (t.aerialway === 'station') return 'lift';
+  if (t.natural === 'glacier') return 'glacier';
+  return null;
+}
+
+export const KIND_NAME = {
+  peak: 'Gipfel', saddle: 'Sattel/Joch', hut: 'Hütte', shelter: 'Unterstand', water: 'Trinkwasser', spring: 'Quelle',
+  food: 'Einkehr', bus: 'Bushaltestelle', train: 'Bahnhof', lift: 'Seilbahn', glacier: 'Gletscher',
+};
+
+export async function loadPois(track) {
+  const pad = 0.005;
+  const [s, w, n, e] = track.bbox;
+  const raw = await call('pois:query', { bbox: [s - pad, w - pad, n + pad, e + pad], line: simplifiedLine(track, 250) });
+  const out = [];
+  let glacier = false;
+  for (const p of raw) {
+    const kind = classify(p.tags);
+    if (!kind) continue;
+    if (kind === 'glacier') { glacier = true; continue; }
+    const near = nearestIndex(track, p.lat, p.lon);
+    if (near.dist > (MAX_DIST[kind] ?? 100)) continue;
+    const name = p.tags.name || (kind === 'water' ? 'Trinkwasser' : kind === 'spring' ? 'Quelle' : KIND_NAME[kind]);
+    out.push({ ...p, kind, name, index: near.index, off: near.dist, ele: Number(p.tags.ele) || null });
+  }
+  // Doppelte (gleicher Name, nah beieinander) entfernen
+  out.sort((a, b) => a.index - b.index || a.off - b.off);
+  const dedup = [];
+  for (const p of out) {
+    if (dedup.some((q) => q.kind === p.kind && q.name === p.name && Math.abs(q.index - p.index) < 15)) continue;
+    dedup.push(p);
+  }
+  return { list: dedup, glacier };
+}
+
+// Längster Abschnitt ohne sichere Wasserstelle (Hütte, Einkehr, Trinkwasserbrunnen) in Stunden
+export function waterGap(track, pois) {
+  const idx = [0, ...pois.filter((p) => ['hut', 'water', 'food'].includes(p.kind)).map((p) => p.index), track.n - 1].sort((a, b) => a - b);
+  let best = { hours: 0, from: 0, to: track.n - 1 };
+  for (let k = 1; k < idx.length; k++) {
+    const hrs = track.clock[idx[k]] - track.clock[idx[k - 1]];
+    if (hrs > best.hours) best = { hours: hrs, from: idx[k - 1], to: idx[k] };
+  }
+  return best;
+}
+
+export function poiPopup(p, track, start) {
+  const t = p.tags;
+  const time = start && p.index != null ? new Date(start.getTime() + track.clock[p.index] * 3600000) : null;
+  const rows = [];
+  if (t.ele) rows.push(['Höhe', `${fmtInt(Number(t.ele))} m`]);
+  if (p.index != null) rows.push(['Auf der Route', `bei ${fmtKm(track.d[p.index])}${time ? `, ca. ${fmtTime(time)} Uhr` : ''}`]);
+  if (t.opening_hours) rows.push(['Geöffnet', t.opening_hours]);
+  if (t.seasonal) rows.push(['Saison', t.seasonal]);
+  if (t.beds || t.capacity) rows.push(['Schlafplätze', t.beds || t.capacity]);
+  if (t.operator) rows.push(['Betreiber', t.operator]);
+  if (t.phone || t['contact:phone']) rows.push(['Telefon', t.phone || t['contact:phone']]);
+  if (p.kind === 'spring') rows.push(['Hinweis', 'Quellwasser ist nicht garantiert trinkbar.']);
+  if (p.kind === 'water' && t.seasonal === 'yes') rows.push(['Hinweis', 'Nur saisonal in Betrieb.']);
+  let web = t.website || t['contact:website'] || t.url;
+  if (web && !/^https?:\/\//.test(web)) web = `https://${web}`;
+  return h('div.poi-pop',
+    h('div.poi-kind', KIND_NAME[p.kind] || ''),
+    h('h4', p.name),
+    h('table', rows.map(([k, v]) => h('tr', h('td.muted', k), h('td', v)))),
+    web ? h('a', { href: web, target: '_blank', html: `${esc(web.replace(/^https?:\/\//, '').slice(0, 40))} ↗` }) : null,
+    h('div.muted.small', 'Angaben aus OpenStreetMap – vor der Tour prüfen.'));
+}
