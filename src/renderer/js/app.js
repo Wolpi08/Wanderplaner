@@ -472,6 +472,9 @@ function renderPlan() {
   const W = warnings(sun);
   if (W.length) put(box, h('h4', 'Hinweise'), W.map((w) => h(`div.warn.${w.kind === 'warn' ? '' : w.kind}`, w.text)));
   else put(box, h('div.warn.ok', 'Keine besonderen Hinweise für diese Tour.'));
+  if (T.legs.some((l) => l.fallback)) {
+    put(box, h('button.btn.small', { onclick: () => { for (const l of T.legs) if (l.fallback) l.dirty = true; recompute(); } }, '↻ Gestrichelte Abschnitte nochmal als Wanderweg berechnen'));
+  }
 
   // Zeitplan
   const sched = schedule();

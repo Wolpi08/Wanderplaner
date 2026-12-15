@@ -93,7 +93,7 @@ export async function routeLeg({ from, to, sacLimit = 3, ferrata = -1 }) {
     + `&profile:via_ferrata_scale_limit=${ferrata}`;
   const result = await brouterQueue.run(async () => {
     let lastErr;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const res = await fetchWithTimeout(url, {}, 60000);
         const text = await res.text();
@@ -102,7 +102,7 @@ export async function routeLeg({ from, to, sacLimit = 3, ferrata = -1 }) {
         // "killed by thread-priority-watchdog" = Server beschäftigt -> kurz warten und erneut versuchen
         if (!/watchdog|killed|timeout|busy/i.test(text)) break;
       } catch (e) { lastErr = e; }
-      await sleep(800 * (attempt + 1));
+      if (attempt < 3) await sleep(1500 * (attempt + 1));
     }
     throw lastErr;
   });
