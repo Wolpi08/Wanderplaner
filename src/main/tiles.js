@@ -109,3 +109,56 @@ export function createTileHandler(cacheDir) {
     }
   };
 }
+
+// ------------------------------------------------------------------ Tourgebiet offline speichern
+// Lädt alle Kacheln in einem Streifen um die Route (wie beim normalen Ansehen, nur vorab).
+// Bewusst begrenzt, um die kostenlosen Kartendienste nicht zu überlasten.
+export const OFFLINE_LIMIT = 5000;
+
+function tilesForLine(line, z, marginM) {
+  const n = 2 ** z;
+  const set = new Set();
+  for (const [lat, lon] of line) {
+    const tileM = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / n;
+    const m = Math.max(1, Math.ceil(marginM / tileM));
+    const tx = Math.floor(((lon + 180) / 360) * n);
+    const latR = (lat * Math.PI) / 180;
+    const ty = Math.floor(((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n);
+    for (let dx = -m; dx <= m; dx++) for (let dy = -m; dy <= m; dy++) {
+      const x = tx + dx; const y = ty + dy;
+      if (x >= 0 && y >= 0 && x < n && y < n) set.add(`${z}/${x}/${y}`);
+    }
+  }
+  return set;
+}
+
+export function planPrefetch({ line, layers, zmin = 10, zmax = 16, marginM = 1000 }) {
+  const jobs = [];
+  for (const id of layers) {
+    const layer = LAYERS[id];
+    if (!layer) continue;
+    const top = Math.min(zmax, layer.maxzoom, id === 'terrain' ? 14 : 99);
+    for (let z = zmin; z <= top; z++) {
+      for (const t of tilesForLine(line, z, z >= 15 ? Math.min(marginM, 500) : marginM)) jobs.push(`${id}/${t}`);
+    }
+  }
+  return jobs;
+}
+
+export async function prefetchTiles(handleTile, args, send) {
+  const jobs = planPrefetch(args).slice(0, OFFLINE_LIMIT);
+  let done = 0; let failed = 0;
+  const worker = async () => {
+    while (jobs.length) {
+      const [layer, z, x, y] = jobs.shift().split('/');
+      try {
+        const res = await handleTile(layer, Number(z), Number(x), Number(y));
+        if (res.status >= 500) failed++;
+      } catch { failed++; }
+      done++;
+      if (done % 10 === 0 || !jobs.length) send?.('offline:progress', { done, total: done + jobs.length, failed });
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return { done, failed };
+}

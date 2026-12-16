@@ -1,5 +1,5 @@
 // Wanderplaner – Hauptsteuerung der Oberfläche
-import { call } from './api.js';
+import { call, onEvent } from './api.js';
 import {
   h, put, toast, debounce, uid, fmtKm, fmtM, fmtInt, fmt1, fmt2, fmtDur, fmtTime, fmtDate, localIsoDate, addDays,
   SAC_INFO, FERRATA_COLOR, GLACIER_COLOR, asciiName, esc,
@@ -9,7 +9,7 @@ import { Profile, SLOPE_PROFILE } from './profile.js';
 import { analyse, nearestIndex, markGlaciers, specialSections, steepRuns } from './analysis.js';
 import { applySchedule, stageSun, stays as stayList, STAYS } from './stages.js';
 import { weatherPoints, loadWeather, renderWeather, loadBestDays, renderBestDays } from './weather.js';
-import { loadPois, waterGap, poiPopup } from './pois.js';
+import { loadPois, waterGap, poiPopup, bailouts } from './pois.js';
 import { DEFAULT_GEAR, GEAR_VERSION, migrateGear, buildContext, evaluate, waterPlan, renderGear, inventoryEditor, packWeightKg } from './gear.js';
 import { foodPlan, renderFood } from './food.js';
 import { coursePoints, buildGpx, buildFit, parseGpx, fullRange, stageRange } from './export.js';
@@ -23,7 +23,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const DEFAULT_SETTINGS = {
   base: 'otm', hiking: true, hillshade: false, terrain3d: false, slope: false, center: [11.05, 47.45], zoom: 10,
   tempo: 1, pausePerHour: 10, sacLimit: 3, ferrata: -1, startTime: '08:00', newMode: 'route',
-  person: '', phone: '', contact: '', bodyKg: 75, gearVersion: 0, tempoLearned: false,
+  person: '', phone: '', contact: '', bodyKg: 75, gearVersion: 0, tempoLearned: false, precise: true,
 };
 
 const S = {
@@ -99,11 +99,31 @@ function addPoint(ll, props = {}) {
   recompute();
 }
 
-function insertPoint(ll, props = {}) {
+// Alle Teilstrecken, die nahe an einer Stelle vorbeiführen (bei Hin- und Rückweg auf demselben Weg mehrere)
+function legsNear(ll) {
+  const tr = S.track;
+  if (!tr) return [];
+  const best = new Map();
+  const cosLat = Math.cos((ll.lat * Math.PI) / 180);
+  for (let i = 0; i < tr.n; i++) {
+    const d = Math.hypot((tr.lat[i] - ll.lat) * 111320, (tr.lon[i] - ll.lng) * 111320 * cosLat);
+    const l = tr.leg[i];
+    if (!best.has(l) || d < best.get(l)) best.set(l, d);
+  }
+  const min = Math.min(...best.values());
+  return [...best.entries()].filter(([, d]) => d <= min + 25).sort((a, b) => a[0] - b[0]).map(([l]) => l);
+}
+
+function legLabel(j) {
+  const T = S.tour;
+  const name = (k) => T.points[k]?.name || (k === 0 ? 'Start' : k === T.points.length - 1 ? 'Ziel' : `Punkt ${k}`);
+  return `Abschnitt ${j + 1}: ${name(j)} → ${name(j + 1)}`;
+}
+
+function insertPoint(ll, props = {}, legIdxForced = null) {
   const T = S.tour;
   if (!S.track) return addPoint(ll, props);
-  const near = nearestIndex(S.track, ll.lat, ll.lng);
-  const legIdx = S.track.leg[near.index];
+  const legIdx = legIdxForced ?? S.track.leg[nearestIndex(S.track, ll.lat, ll.lng).index];
   const leg = T.legs[legIdx];
   if (!leg) return addPoint(ll, props);
   if (leg.mode === 'track') { toast('Ein importierter Track kann nicht geteilt werden. Neue Punkte bitte am Ende anhängen.'); return; }
@@ -117,8 +137,7 @@ function movePoint(i, ll) {
   pushHistory();
   const T = S.tour;
   Object.assign(T.points[i], { lat: ll.lat, lon: ll.lng });
-  if (T.legs[i - 1]) T.legs[i - 1].dirty = true;
-  if (T.legs[i]) T.legs[i].dirty = true;
+  for (const leg of [T.legs[i - 1], T.legs[i]]) if (leg) { leg.dirty = true; delete leg.alt; }
   recompute();
 }
 
@@ -238,7 +257,7 @@ async function recompute(opts = {}) {
         const b = T.points[i + 1];
         if (leg.mode === 'route') {
           try {
-            const r = await call('route:leg', { from: a, to: b, sacLimit: T.sacLimit, ferrata: T.ferrata });
+            const r = await call('route:leg', { from: a, to: b, sacLimit: T.sacLimit, ferrata: T.ferrata, alt: leg.alt || 0 });
             if (gen !== S.gen) return;
             Object.assign(leg, { coords: r.coords, segs: r.segs, fallback: false, error: null });
           } catch (e) {
@@ -314,8 +333,31 @@ function reindexPois() {
     .filter((p) => p.off < 300);
 }
 
+// Zweiter Durchgang mit dem bayerischen 1-m-Geländemodell (lädt fehlende Kacheln im Hintergrund)
+async function refinePrecise() {
+  const gen = S.gen;
+  const T = S.tour;
+  if (!S.settings.precise || !S.track || !T.legs.length) return;
+  const [s, w, n, e] = S.track.bbox;
+  if (e < 8.9 || w > 13.95 || n < 47.2 || s > 50.6) return; // nicht in Bayern
+  const done = busy('Lade genaue Höhendaten Bayern (1 m) …');
+  const off = onEvent('dgm1:progress', (p) => { if (gen === S.gen) $('status-text').textContent = `Lade genaue Höhendaten Bayern (1 m): ${p.done}/${p.total} km² …`; });
+  try {
+    const tr = await analyse(T.legs, { tempo: T.tempo, pausePerHour: T.pausePerHour, precise: true });
+    if (gen !== S.gen || !tr?.precise) return;
+    S.track = tr;
+    applyStages();
+    map.setTrack(S.track);
+    reindexPois();
+    renderAll();
+    if (S.settings.slope) map.refreshSlope();
+  } catch (err) {
+    console.warn('DGM1', err);
+  } finally { off(); done(); }
+}
+
 const scheduleExtras = debounce(async () => {
-  await refreshPois();
+  await Promise.all([refinePrecise(), refreshPois()]);
   await refreshWeather();
   refreshAvalanche();
   refreshBest();
@@ -661,10 +703,61 @@ function renderPlan() {
     S.poisState === 'loading' ? h('p.muted.small', 'Suche Hütten, Gipfel, Wasserstellen und Gletscher …') : null,
     S.poisState === 'error' ? h('p.muted.small', `Hütten/Gipfel konnten nicht geladen werden (${shortErr(S.poisError || '')}).`) : null,
   );
+  // Notausstiege
+  if (S.poisState === 'ok' || tr.hw?.some(Boolean)) {
+    const bo = bailouts(tr, S.pois);
+    put(box, h('h4', 'Notausstiege & Abbruchpunkte'),
+      bo.list.length ? h('table.sched',
+        bo.list.map((b) => h('tr.clickable', { onclick: () => { map.flyTo(tr.lon[b.i], tr.lat[b.i], 15); profile.showIndex(b.i); map.setHover([tr.lon[b.i], tr.lat[b.i]]); } },
+          h('td', b.icon), h('td', h('div', b.name), h('div.small.muted', `${b.what}${b.off > 60 ? ` · ${fmtInt(b.off)} m abseits` : ''}`)),
+          h('td.r', fmtKm(tr.d[b.i]).replace(' km', '')), h('td.r', fmtTime(new Date(tr.time[b.i])))))) : h('p.muted.small', 'Keine Haltestellen, Bergbahnen, Hütten oder Straßen in der Nähe der Route gefunden.'),
+      bo.gap.hours > 0.5 ? h('div.bail-gap', `⏱️ Längstes Stück ohne Ausstieg: ${fmtDur(bo.gap.hours)} (km ${fmt1(tr.d[bo.gap.from] / 1000)}–${fmt1(tr.d[bo.gap.to] / 1000)}). `
+        + 'Plane hier eine Umkehrzeit ein und denk bei Wetterumschwung früh ans Umkehren.') : null);
+  }
+  if (tr.precise) put(box, h('p.muted.small', `📏 Höhen und Hangneigung in Bayern aus dem 1-m-Geländemodell (${fmtInt((tr.precise.covered / tr.precise.n) * 100)} % der Route).`));
+
+  put(box, offlineCard());
   put(box, settingsCard());
   put(box, h('h4', 'Notizen'),
     h('textarea.notes', { rows: 4, style: { width: '100%' }, placeholder: 'z. B. Parkplatz, Hüttennummer, Abkürzungen …', value: T.notes || '', oninput: (e) => { T.notes = e.target.value; saveSoon(); } }));
   box.scrollTop = scroll;
+}
+
+function offlineCard() {
+  const card = h('details.card.offline-card',
+    h('summary', '📦 Tourgebiet offline speichern'),
+    h('p.small', 'Lädt Karte, Geländedaten und Wanderwege in einem Streifen von ca. 1 km um die Route (bis Zoomstufe 16) '
+      + 'und in Bayern das genaue Höhenmodell. Danach funktioniert die Karte dort auch ohne Internet. '
+      + 'Routing, Wetter und Lawinenbericht brauchen weiterhin eine Verbindung.'),
+    h('div.progress', h('i')),
+    h('div.small.muted.offline-status', ''),
+    h('button.btn.small', { onclick: (e) => saveOffline(e.target, card) }, 'Jetzt offline speichern'));
+  return card;
+}
+
+async function saveOffline(btn, card) {
+  if (!S.track) return;
+  btn.disabled = true;
+  const bar = card.querySelector('.progress i');
+  const status = card.querySelector('.offline-status');
+  const offs = [
+    onEvent('offline:progress', (p) => { bar.style.width = `${Math.round((p.done / p.total) * 100)}%`; status.textContent = `Kartenkacheln: ${p.done} von ${p.total}${p.failed ? ` (${p.failed} nicht erreichbar)` : ''}`; }),
+    onEvent('dgm1:progress', (p) => { status.textContent = `Höhenmodell Bayern: ${p.done} von ${p.total} km²`; }),
+  ];
+  const layers = [S.settings.base, 'terrain', ...(S.settings.hiking ? ['hiking'] : [])];
+  try {
+    const line = [];
+    for (let i = 0; i < S.track.n; i += 5) line.push([S.track.lat[i], S.track.lon[i]]);
+    const pts = [];
+    for (let i = 0; i < S.track.n; i += 3) pts.push([S.track.lon[i], S.track.lat[i]]);
+    const r = await call('offline:prefetch', { line, layers, zmin: 10, zmax: 16, marginM: 1000, dgm1: S.settings.precise, points: pts });
+    bar.style.width = '100%';
+    status.textContent = `Fertig: ${r.tiles.done} Kartenkacheln${r.tiles.failed ? ` (${r.tiles.failed} nicht erreichbar)` : ''}`
+      + `${r.dgm?.available ? `, ${r.dgm.tiles} km² Höhenmodell Bayern` : ''}.`;
+    toast('Tourgebiet offline gespeichert.', 'ok');
+  } catch (e) {
+    status.textContent = `Fehler: ${shortErr(e.message)}`;
+  } finally { offs.forEach((f) => f()); btn.disabled = false; }
 }
 
 function bboxOf(i0, i1) {
@@ -698,6 +791,8 @@ function settingsCard() {
         (v) => { T.sacLimit = v; S.settings.sacLimit = v; saveSettings(); rerouteAll(); })),
       field('Klettersteige', sel(T.ferrata, [[-1, 'vermeiden'], [1, 'bis A'], [2, 'bis B'], [3, 'bis C'], [4, 'bis D'], [6, 'alle']],
         (v) => { T.ferrata = v; S.settings.ferrata = v; saveSettings(); rerouteAll(); }))),
+    h('label.check', h('input', { type: 'checkbox', checked: S.settings.precise, onchange: (e) => { S.settings.precise = e.target.checked; saveSettings(); if (e.target.checked) refinePrecise(); else retime(); } }),
+      'Genaue Höhendaten Bayern (1 m) verwenden – lädt ca. 3 MB pro km² entlang der Route, danach gespeichert'),
     h('div.row', field('Körpergewicht (für Proviant)', h('input', { type: 'number', min: 30, max: 200, step: 1, value: S.settings.bodyKg,
       onchange: (e) => { S.settings.bodyKg = Number(e.target.value) || 75; saveSettings(); renderGearTab(); } }))),
     h('p.muted.small', 'Gehzeit nach DIN 33466 (Alpenverein): 4 km/h waagrecht, 300 Höhenmeter/h bergauf, 500 Hm/h bergab – '
@@ -960,6 +1055,7 @@ table{border-collapse:collapse;width:100%;margin:2mm 0}td,th{border-bottom:1px s
 ${stagesHtml}
 <h2>Zeitplan</h2><table><tr><th>Ort</th><th class="r">km</th><th class="r">Höhe</th><th class="r">Uhrzeit</th></tr>
 ${sched.map((r) => (r.header ? `<tr class="day"><td colspan="4">${esc(r.header)}</td></tr>` : `<tr><td>${esc(r.name)}</td><td class="r">${esc(fmtKm(r.d))}</td><td class="r">${esc(fmtInt(r.eleR))} m</td><td class="r">${esc(fmtTime(r.time))}</td></tr>`)).join('')}</table>
+${(() => { const bo = bailouts(tr, S.pois); return bo.list.length ? `<h2>Notausstiege</h2><table>${bo.list.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(b.what)}</td><td class="r">${esc(fmtKm(tr.d[b.i]))}</td></tr>`).join('')}</table>` : ''; })()}
 ${huts.length ? `<h2>Hütten unterwegs</h2><p>${huts.map((p) => `${esc(p.name)}${p.tags.phone ? ` (Tel. ${esc(p.tags.phone)})` : ''}`).join(' · ')}</p>` : ''}
 ${T.notes ? `<h2>Notizen</h2><p>${esc(T.notes).replace(/\n/g, '<br>')}</p>` : ''}
 <p style="color:#888;font-size:8pt">Erstellt mit Wanderplaner. Kartendaten © OpenStreetMap-Mitwirkende u. a. Zeiten sind Schätzungen.</p>
@@ -988,7 +1084,11 @@ function openTour(t, opts = {}) {
 
 async function openLibrary() {
   const body = h('div', h('p.muted', 'Lade …'));
-  openModal('Meine Touren', body, []);
+  openModal('Meine Touren', body, [
+    h('button.btn', { onclick: backupExport }, '💾 Datensicherung erstellen'),
+    h('button.btn', { onclick: backupImport }, '📥 Sicherung einspielen'),
+    h('button.btn.primary', { onclick: closeModal }, 'Schließen'),
+  ]);
   let tours = [];
   try { tours = await call('tours:list'); } catch (e) { body.replaceChildren(h('div.warn.bad', e.message)); return; }
   const render = () => {
@@ -1019,6 +1119,32 @@ async function openLibrary() {
     }
   };
   render();
+}
+
+async function backupExport() {
+  try {
+    const r = await call('backup:export');
+    if (r.path) toast(`Sicherung mit ${r.tours} Touren gespeichert: ${r.path}`, 'ok', 8000);
+  } catch (e) { toast(`Sicherung fehlgeschlagen: ${e.message}`, 'error'); }
+}
+
+async function backupImport() {
+  let r;
+  try { r = await call('backup:read'); } catch (e) { toast(`Datei konnte nicht gelesen werden: ${e.message}`, 'error'); return; }
+  if (r.canceled) return;
+  const s = r.summary;
+  openModal('Sicherung einspielen?', h('div',
+    h('p', `Sicherung vom ${s.created ? new Date(s.created).toLocaleString('de-DE') : '?'}: ${s.tours} Touren, ${s.gear} Ausrüstungsteile, ${s.activities} Aufzeichnungen.`),
+    h('p.small', 'Touren mit gleicher Kennung werden überschrieben, alle anderen bleiben erhalten. Inventar und Einstellungen werden durch die Sicherung ersetzt.')), [
+    h('button.btn', { onclick: closeModal }, 'Abbrechen'),
+    h('button.btn.primary', { onclick: async () => {
+      try {
+        const res = await call('backup:apply', { data: r.data });
+        toast(`${res.tours} Touren eingespielt – lade neu …`, 'ok');
+        setTimeout(() => location.reload(), 1200);
+      } catch (e) { toast(`Einspielen fehlgeschlagen: ${e.message}`, 'error'); }
+    } }, 'Einspielen'),
+  ]);
 }
 
 async function importTrack() {
@@ -1079,6 +1205,85 @@ function pointPopup(i) {
   map.popup([p.lon, p.lat], content);
 }
 
+function chooseLeg(ll, legs, onPick) {
+  const box = h('div.pt-pop',
+    h('b', 'Hier verlaufen mehrere Abschnitte übereinander.'),
+    h('span.small.muted', 'Welchen möchtest du ändern?'),
+    legs.map((j) => h('button.btn.small', { onclick: () => { map.closePopup(); onPick(j); } }, legLabel(j))));
+  map.popup([ll.lng, ll.lat], box);
+}
+
+function routeMenu(ll) {
+  const legs = legsNear(ll);
+  if (!legs.length) return;
+  const T = S.tour;
+  const block = (j) => {
+    const leg = T.legs[j];
+    return h('div.route-menu-block',
+      legs.length > 1 ? h('b.small', legLabel(j)) : null,
+      h('button.btn.small', { onclick: () => { map.closePopup(); insertPoint(ll, {}, j); } }, '📍 Zwischenpunkt hier einfügen'),
+      leg?.mode === 'route' ? h('button.btn.small', { onclick: () => { map.closePopup(); showAlternatives(j); } }, '🔀 Andere Wege für diesen Abschnitt') : null);
+  };
+  map.popup([ll.lng, ll.lat], h('div.pt-pop',
+    h('b', legs.length > 1 ? 'Mehrere Abschnitte an dieser Stelle' : legLabel(legs[0])),
+    legs.map(block),
+    h('span.muted.small', 'Tipp: Die Linie lässt sich auch direkt mit der Maus auf einen anderen Weg ziehen.')));
+}
+
+const ALT_COLORS = ['#1f2a44', '#e91e63', '#8e24aa', '#00897b'];
+async function showAlternatives(j) {
+  const T = S.tour;
+  const leg = T.legs[j];
+  const a = T.points[j];
+  const b = T.points[j + 1];
+  const panel = $('alt-panel');
+  panel.hidden = false;
+  panel.replaceChildren(h('b', `Wege für ${legLabel(j)}`), h('p.muted.small', 'Suche Varianten …'));
+  const done = busy('Suche andere Wege …');
+  const variants = [];
+  try {
+    for (let k = 0; k <= 3; k++) {
+      let r;
+      if (k === (leg.alt || 0) && leg.coords) r = { coords: leg.coords, segs: leg.segs };
+      else {
+        try { r = await call('route:leg', { from: a, to: b, sacLimit: T.sacLimit, ferrata: T.ferrata, alt: k }); } catch { continue; }
+      }
+      const tr = await analyse([{ mode: 'route', coords: r.coords, segs: r.segs }], { tempo: T.tempo, pausePerHour: T.pausePerHour, slopes: false });
+      if (!tr) continue;
+      if (variants.some((v) => Math.abs(v.tr.dist - tr.dist) < 30 && Math.abs(v.tr.up - tr.up) < 15)) continue; // gleicher Weg
+      variants.push({ k, r, tr, current: k === (leg.alt || 0) });
+    }
+  } finally { done(); }
+  const letters = [];
+  let nextLetter = 0;
+  for (const v of variants) letters.push(v.current ? '✓' : 'ABC'[nextLetter++]);
+  const draw = (hi) => map.setAlternatives(variants.map((v, n) => ({
+    coords: v.r.coords.map((c) => [c[0], c[1]]), color: ALT_COLORS[n], hi: hi === n, label: v.current ? null : letters[n], onClick: () => pick(v),
+  })));
+  const close = () => { map.setAlternatives([]); panel.hidden = true; };
+  const pick = (v) => {
+    close();
+    if (v.current) return;
+    pushHistory();
+    Object.assign(leg, { coords: v.r.coords, segs: v.r.segs, alt: v.k, fallback: false, error: null, dirty: false });
+    recompute();
+    toast(`Variante ${letters[variants.indexOf(v)]} übernommen – mit „↶ Zurück“ rückgängig.`, 'ok');
+  };
+  panel.replaceChildren();
+  put(panel,
+    h('div.alt-head', h('b', `Wege für Abschnitt ${j + 1}`), h('button.btn.small', { onclick: close }, '✕')),
+    variants.length <= 1 ? h('p.small.muted', 'Der Routing-Dienst kennt hier keine sinnvolle andere Variante. Tipp: Linie direkt auf den gewünschten Weg ziehen.') : null,
+    variants.map((v, n) => h(`div.alt-row${v.current ? '.current' : ''}`, {
+      onmouseenter: () => draw(n), onmouseleave: () => draw(null),
+    },
+    h('i.alt-chip', { style: { background: ALT_COLORS[n] } }, letters[n]),
+    h('span', h('b', v.current ? 'Aktuell' : `Variante ${letters[n]}`),
+      h('span.small.muted', ` ${fmtKm(v.tr.dist)} · ↗ ${fmtInt(v.tr.up)} ↘ ${fmtInt(v.tr.down)} Hm · ${fmtDur(v.tr.totalHours)} · bis ${SAC_INFO[v.tr.sacMax].short}`)),
+    v.current ? null : h('button.btn.small.primary', { onclick: () => pick(v) }, 'Nehmen'))));
+  draw(null);
+  map.fitBbox([Math.min(a.lat, b.lat), Math.min(a.lon, b.lon), Math.max(a.lat, b.lat), Math.max(a.lon, b.lon)].map((v, i) => v + (i < 2 ? -0.01 : 0.01)));
+}
+
 function renderLegend() {
   const leg = $('legend');
   const mode = $('profile-mode');
@@ -1113,7 +1318,7 @@ function setupUI() {
   $('modal-close').onclick = closeModal;
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeModal(); map.closePopup(); }
+    if (e.key === 'Escape') { closeModal(); map.closePopup(); map.setAlternatives([]); $('alt-panel').hidden = true; }
     if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) { e.preventDefault(); undo(); }
   });
 
@@ -1209,7 +1414,26 @@ function createMap() {
     },
     onRouteClick: (ll) => {
       if (map._popup?.isOpen()) { map.closePopup(); return; }
-      insertPoint(ll);
+      routeMenu(ll);
+    },
+    onRouteDragStart: (ll) => {
+      map.closePopup();
+      const legs = legsNear(ll);
+      S.drag = { legs, leg: legs[legs.length - 1] };
+    },
+    onRouteDrag: (ll) => {
+      if (!S.drag) return;
+      const a = S.tour.points[S.drag.leg];
+      const b = S.tour.points[S.drag.leg + 1];
+      if (a && b) map.setDragPreview([[a.lon, a.lat], [ll.lng, ll.lat], [b.lon, b.lat]]);
+    },
+    onRouteDrop: (start, ll) => {
+      const d = S.drag;
+      S.drag = null;
+      map.setDragPreview(null);
+      if (!d) return;
+      if (d.legs.length > 1) { chooseLeg(ll, d.legs, (j) => insertPoint(ll, {}, j)); return; }
+      insertPoint(ll, {}, d.leg);
     },
     onRouteHover: (ll) => {
       if (!ll || !S.track) { profile.showIndex(null); map.setHover(null); return; }
@@ -1235,7 +1459,7 @@ async function afterMap() {
   let tour = null;
   if (S.settings.lastTourId) { try { tour = await call('tours:load', { id: S.settings.lastTourId }); } catch { /* neu */ } }
   openTour(tour || newTour());
-  window.__wp = { S, map, profile, addPoint, insertPoint, setStay, stayAtPoi, recompute }; // für Tests
+  window.__wp = { S, map, profile, addPoint, insertPoint, setStay, stayAtPoi, recompute, showAlternatives, legsNear }; // für Tests
 }
 
 window.addEventListener('error', (e) => console.error('Fehler:', e.message));

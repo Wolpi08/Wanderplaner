@@ -84,12 +84,12 @@ function parseBrouter(data) {
   };
 }
 
-export async function routeLeg({ from, to, sacLimit = 3, ferrata = -1 }) {
-  const key = [from.lat, from.lon, to.lat, to.lon].map((v) => v.toFixed(6)).join(',') + `|${sacLimit}|${ferrata}`;
+export async function routeLeg({ from, to, sacLimit = 3, ferrata = -1, alt = 0 }) {
+  const key = [from.lat, from.lon, to.lat, to.lon].map((v) => v.toFixed(6)).join(',') + `|${sacLimit}|${ferrata}|${alt}`;
   if (legCache.has(key)) return legCache.get(key);
   const url = 'https://brouter.de/brouter?lonlats='
     + `${from.lon.toFixed(6)},${from.lat.toFixed(6)}|${to.lon.toFixed(6)},${to.lat.toFixed(6)}`
-    + '&profile=hiking-mountain&alternativeidx=0&format=geojson'
+    + `&profile=hiking-mountain&alternativeidx=${alt}&format=geojson`
     + `&profile:SAC_scale_limit=${sacLimit}`
     + `&profile:via_ferrata_scale_limit=${ferrata}`;
   const result = await brouterQueue.run(async () => {

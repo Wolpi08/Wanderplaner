@@ -1,6 +1,6 @@
 import { net } from 'electron';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 export const USER_AGENT = `Wanderplaner/${APP_VERSION} (private Desktop-App zur Tourenplanung)`;
 
 // Begrenzt, wie viele Anfragen gleichzeitig an einen Dienst gehen.

@@ -1,6 +1,6 @@
 // Höhenmodell: liest Höhen aus Geländekacheln (Österreich ~10 m, Deutschland ~30 m Raster)
 // und berechnet daraus Hangneigungen.
-import { tileUrl } from './api.js';
+import { tileUrl, call } from './api.js';
 
 const Z = 14;
 const SIZE = 256;
@@ -101,7 +101,7 @@ export const SLOPE_CLASSES = [
   { min: 45, color: [140, 40, 170, 180], label: 'über 45°' },
 ];
 
-export async function slopeTile(z, x, y) {
+async function coarseSlope(z, x, y) {
   const tiles = [];
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) tiles.push(getTile(z, x + dx, y + dy));
   const T = await Promise.all(tiles);
@@ -134,6 +134,49 @@ export async function slopeTile(z, x, y) {
         if (cls) out.set(cls.color, (py * SIZE + px) * 4);
       }
     }
+  }
+  return out;
+}
+
+const coarseCache = new Map();
+function coarseCached(z, x, y) {
+  const key = `${z}/${x}/${y}`;
+  if (!coarseCache.has(key)) {
+    coarseCache.set(key, coarseSlope(z, x, y));
+    if (coarseCache.size > 64) coarseCache.delete(coarseCache.keys().next().value);
+  }
+  return coarseCache.get(key);
+}
+
+// Hangneigungs-Kachel: grob aus dem Geländemodell (Zoom bis 14, darüber vergrößert),
+// in Bayern dort, wo schon geladen, genau aus dem 1-m-Modell (DGM1).
+export async function slopeTile(z, x, y) {
+  let out;
+  if (z <= 14) {
+    out = await coarseCached(z, x, y);
+  } else {
+    const k = 2 ** (z - 14);
+    const parent = await coarseCached(14, Math.floor(x / k), Math.floor(y / k));
+    out = new Uint8ClampedArray(SIZE * SIZE * 4);
+    const ox = (x % k) * (SIZE / k);
+    const oy = (y % k) * (SIZE / k);
+    for (let py = 0; py < SIZE; py++) {
+      for (let px = 0; px < SIZE; px++) {
+        const src = (Math.floor(oy + py / k) * SIZE + Math.floor(ox + px / k)) * 4;
+        out.set(parent.subarray(src, src + 4), (py * SIZE + px) * 4);
+      }
+    }
+  }
+  if (z >= 13) {
+    try {
+      const fine = await call('dgm1:slopeTile', { z, x, y });
+      if (fine) {
+        out = new Uint8ClampedArray(out);
+        for (let i = 0; i < SIZE * SIZE; i++) {
+          if (fine.mask[i]) out.set(fine.rgba.subarray(i * 4, i * 4 + 4), i * 4);
+        }
+      }
+    } catch { /* ohne Bayern-Daten */ }
   }
   const cv = new OffscreenCanvas(SIZE, SIZE);
   cv.getContext('2d').putImageData(new ImageData(out, SIZE, SIZE), 0, 0);

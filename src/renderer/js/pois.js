@@ -3,7 +3,7 @@ import { call } from './api.js';
 import { nearestIndex, simplifiedLine } from './analysis.js';
 import { h, fmtInt, fmtKm, fmtTime, esc } from './util.js';
 
-const MAX_DIST = { peak: 120, saddle: 60, hut: 150, shelter: 80, water: 60, spring: 60, food: 80, bus: 300, train: 400, lift: 200 };
+const MAX_DIST = { peak: 120, saddle: 60, hut: 150, shelter: 80, water: 60, spring: 60, food: 80, bus: 500, train: 700, lift: 400 };
 
 function classify(t) {
   if (t.natural === 'peak') return 'peak';
@@ -83,4 +83,44 @@ export function poiPopup(p, track, onStay) {
     onStay && ['hut', 'shelter'].includes(p.kind)
       ? h('div.row', h('button.btn.small.primary', { onclick: () => onStay(p) }, '🛏️ Hier übernachten (Etappenende)')) : null,
     h('div.muted.small', 'Angaben aus OpenStreetMap – vor der Tour prüfen.'));
+}
+
+// ------------------------------------------------------------------ Notausstiege
+// Wo kann man die Tour abbrechen? Haltestellen, Bergbahnen, Hütten und Stellen mit Straßenanschluss.
+const ROAD = new Set(['residential', 'unclassified', 'tertiary', 'secondary', 'primary', 'living_street', 'service']);
+const BAIL_ICON = { bus: '🚌', train: '🚆', lift: '🚡', hut: '🏠', shelter: '🛖', road: '🚗' };
+const BAIL_TEXT = {
+  bus: 'Bushaltestelle', train: 'Bahnhof', lift: 'Bergbahn (Betriebszeiten prüfen)', hut: 'Hütte (Hilfe, Telefon, Unterkunft)',
+  shelter: 'Unterstand (Schutz bei Unwetter)', road: 'befahrbare Straße (Abholung möglich)',
+};
+
+export function bailouts(track, pois) {
+  const out = [];
+  for (const p of pois || []) {
+    if (!['bus', 'train', 'lift', 'hut', 'shelter'].includes(p.kind) || p.index == null) continue;
+    out.push({ i: p.index, kind: p.kind, name: p.name, off: p.off });
+  }
+  // Straßenanschluss: Beginn jedes Abschnitts auf einer befahrbaren Straße
+  let onRoad = false;
+  for (let i = 0; i < track.n; i++) {
+    const r = ROAD.has(track.hw?.[i]);
+    if (r && !onRoad) out.push({ i, kind: 'road', name: track.wn?.[i] || 'Straße', off: 0 });
+    onRoad = r;
+  }
+  out.sort((a, b) => a.i - b.i);
+  // je Art höchstens ein Eintrag pro 500 m Weg
+  const keep = [];
+  for (const b of out) {
+    if (track.d[b.i] < 300 || track.dist - track.d[b.i] < 300) continue; // Start und Ziel selbst
+    if (keep.some((k) => k.kind === b.kind && Math.abs(track.d[k.i] - track.d[b.i]) < 500)) continue;
+    keep.push({ ...b, icon: BAIL_ICON[b.kind], what: BAIL_TEXT[b.kind] });
+  }
+  // längster Abschnitt ohne Ausstieg (in Gehzeit)
+  const idx = [0, ...keep.map((b) => b.i), track.n - 1].sort((a, b) => a - b);
+  let gap = { hours: 0, from: 0, to: 0 };
+  for (let k = 1; k < idx.length; k++) {
+    const hrs = track.clock[idx[k]] - track.clock[idx[k - 1]];
+    if (hrs > gap.hours) gap = { hours: hrs, from: idx[k - 1], to: idx[k] };
+  }
+  return { list: keep, gap };
 }

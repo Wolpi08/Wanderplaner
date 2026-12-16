@@ -1,6 +1,6 @@
 // Garmin: Kurs-Datei (FIT) erzeugen, angeschlossene Uhr finden und die Datei hinüberkopieren.
 import { Encoder, Profile } from '@garmin/fitsdk';
-import { readdir, writeFile, mkdir, stat } from 'node:fs/promises';
+import { readdir, writeFile, mkdir, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
 
@@ -93,6 +93,8 @@ export async function copyToGarmin({ dir, fileName, data }) {
   if (!devices.some((d) => d.path === dir)) throw new Error('Gerät nicht mehr gefunden – ist die Uhr noch angeschlossen?');
   await mkdir(dir, { recursive: true }).catch(() => {});
   const target = join(dir, fileName);
+  // Uhren über MTP können vorhandene Dateien nicht überschreiben: alte Fassung erst löschen
+  await unlink(target).catch(() => {});
   await writeFile(target, Buffer.from(data));
   return { ok: true, path: target };
 }

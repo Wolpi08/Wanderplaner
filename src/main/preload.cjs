@@ -8,9 +8,18 @@ const CHANNELS = new Set([
   'export:fit', 'garmin:detect', 'garmin:copy',
   'file:save', 'file:openGpx', 'print:pdf', 'shell:open', 'app:info',
   'avalanche:get', 'activities:load', 'activities:save', 'activities:device', 'activities:files',
+  'dgm1:profile', 'dgm1:slopeTile', 'offline:prefetch', 'backup:export', 'backup:read', 'backup:apply',
 ]);
 
+const EVENTS = new Set(['offline:progress', 'dgm1:progress']);
+
 contextBridge.exposeInMainWorld('wp', {
+  on(event, cb) {
+    if (!EVENTS.has(event)) return () => {};
+    const fn = (_e, payload) => cb(payload);
+    ipcRenderer.on(event, fn);
+    return () => ipcRenderer.removeListener(event, fn);
+  },
   call(channel, arg) {
     if (!CHANNELS.has(channel)) return Promise.resolve({ ok: false, error: `Unbekannter Kanal ${channel}` });
     return ipcRenderer.invoke(channel, arg);

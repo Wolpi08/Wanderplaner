@@ -4,11 +4,11 @@ Wanderungen am PC planen und auf die Garmin übertragen. Kostenlos, ohne Konto u
 
 ## Installieren (Pop!_OS 24.04)
 
-1. Die Datei `wanderplaner_0.2.0_amd64.deb` herunterladen (landet meist im Ordner *Downloads*).
+1. Die Datei `wanderplaner_0.3.0_amd64.deb` herunterladen (landet meist im Ordner *Downloads*).
 2. Ein Terminal öffnen (Super-Taste, „Terminal“ tippen) und diesen Befehl einfügen:
 
    ```bash
-   sudo apt install ~/Downloads/wanderplaner_0.2.0_amd64.deb
+   sudo apt install ~/Downloads/wanderplaner_0.3.0_amd64.deb
    ```
 
 3. Fertig: **Wanderplaner** erscheint im Anwendungsmenü.
@@ -32,6 +32,16 @@ Tipps:
 - **Strg+Z** macht den letzten Schritt rückgängig.
 - Rechte Maustaste gedrückt halten und ziehen kippt bzw. dreht die Karte (besonders schön mit „3D“).
 
+## Neu in Version 0.3
+
+- **Route ziehen:** Die Linie mit gedrückter Maustaste auf einen anderen Weg ziehen und loslassen – fertig.
+- **Andere Wege:** Klick auf die Linie → „🔀 Andere Wege für diesen Abschnitt“. Bis zu drei Varianten erscheinen farbig mit km, Höhenmetern und Gehzeit; „Nehmen“ übernimmt sie.
+- **Hin- und Rückweg auf demselben Weg:** Beim Klick oder Ziehen fragt die App, welchen Abschnitt du ändern willst.
+- **Notausstiege:** Im Reiter „Tour“ stehen Bushaltestellen, Bahnhöfe, Bergbahnen, Hütten und Straßen entlang der Route – und das längste Stück ohne Ausstieg. Auch auf dem Tourenzettel.
+- **Genaue Höhen in Bayern:** Höhenprofil und Hangneigung aus dem amtlichen 1-m-Geländemodell (lädt einmalig ca. 3 MB pro km² entlang der Route). Abschaltbar unter „⚙️ Tempo, Pausen & Wegwahl“.
+- **Offline:** „📦 Tourgebiet offline speichern“ (Reiter „Tour“) lädt Karte und Höhendaten um die Route vorab.
+- **Datensicherung:** „📂 Meine Touren“ → „💾 Datensicherung erstellen“ bzw. „📥 Sicherung einspielen“ – alle Touren, Ausrüstung, Einstellungen und Aufzeichnungen in einer Datei.
+
 ## Neu in Version 0.2
 
 - **Mehrtagestouren:** Klick auf eine Hütte in der Karte → „🛏️ Hier übernachten“, oder Klick auf einen Zwischenpunkt → „Übernachtung hier?“
@@ -51,7 +61,7 @@ Tipps:
 |---|---|
 | Karten | OpenTopoMap, basemap.at (Österreich), BKG TopPlusOpen (Deutschland), Sentinel-2 (Satellit) |
 | Wanderwege & Schwierigkeit | OpenStreetMap über BRouter (brouter.de) und Waymarked Trails |
-| Höhen | Mapzen Terrain Tiles: Österreich 10 m, Deutschland ~30 m |
+| Höhen | Bayern: amtliches Geländemodell DGM1 (1 m, © Bayerische Vermessungsverwaltung, CC BY 4.0); sonst Mapzen Terrain Tiles: Österreich 10 m, Deutschland ~30 m |
 | Hütten, Gipfel, Wasser | OpenStreetMap (Overpass) |
 | Wetter & Klima | Open-Meteo (DWD, ECMWF u. a.) |
 | Lawinenlagebericht | Lawinenwarndienste der EAWS (LWD Bayern, Österreich, Euregio, SLF …) |
@@ -75,5 +85,6 @@ sudo apt remove wanderplaner
 
 - Zeiten, Wetter und Vorschläge sind Planungshilfen, keine Garantie. Vor Ort selbst entscheiden.
 - Hütten-Öffnungszeiten aus OpenStreetMap sind nicht immer aktuell: vorher bei der Hütte nachfragen.
-- Hangneigung aus 10–30-m-Höhendaten: kleine Steilstufen und Rinnen werden unterschätzt. Nur zur groben Orientierung – vor Ort selbst beurteilen.
+- Hangneigung außerhalb Bayerns aus 10–30-m-Höhendaten: kleine Steilstufen und Rinnen werden unterschätzt. In Bayern genauer (1 m), aber trotzdem nur eine Planungshilfe – vor Ort selbst beurteilen.
+- Offline geht nur die Karte; Routing, Wetter und Lawinenbericht brauchen Internet.
 - Den Lawinenlagebericht gibt es nur im Winterhalbjahr und jeweils für heute/morgen.

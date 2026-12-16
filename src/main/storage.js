@@ -47,3 +47,32 @@ export async function loadSettings() { return readJson(join(base, 'einstellungen
 export async function saveSettings(s) { await writeJson(join(base, 'einstellungen.json'), s); return { ok: true }; }
 export async function loadActivities() { return readJson(join(base, 'aufzeichnungen.json'), []); }
 export async function saveActivities(a) { await writeJson(join(base, 'aufzeichnungen.json'), a); return { ok: true }; }
+
+// ------------------------------------------------------------------ Datensicherung
+export async function backupData() {
+  const dir = join(base, 'touren');
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.json'));
+  const tours = (await Promise.all(files.map((f) => readJson(join(dir, f), null)))).filter(Boolean);
+  return {
+    app: 'Wanderplaner', format: 1, created: new Date().toISOString(),
+    tours, gear: await loadGear(), settings: await loadSettings(), activities: await loadActivities(),
+  };
+}
+
+export async function restoreData(data) {
+  if (data?.app !== 'Wanderplaner' || !Array.isArray(data.tours)) throw new Error('Das ist keine Wanderplaner-Sicherung.');
+  let tours = 0;
+  for (const t of data.tours) {
+    if (!t?.id) continue;
+    await writeJson(join(base, 'touren', `${safeId(t.id)}.json`), t);
+    tours++;
+  }
+  if (Array.isArray(data.gear) && data.gear.length) await saveGear(data.gear);
+  if (data.settings && typeof data.settings === 'object') await saveSettings(data.settings);
+  if (Array.isArray(data.activities)) {
+    const cur = await loadActivities();
+    const ids = new Set(cur.map((a) => a.id));
+    await saveActivities([...cur, ...data.activities.filter((a) => !ids.has(a.id))]);
+  }
+  return { tours };
+}

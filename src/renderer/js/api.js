@@ -5,3 +5,4 @@ export async function call(channel, arg) {
   return res.data;
 }
 export const tileUrl = (layer) => `${location.origin}/_tiles/${layer}/{z}/{x}/{y}`;
+export const onEvent = (event, cb) => window.wp.on(event, cb);

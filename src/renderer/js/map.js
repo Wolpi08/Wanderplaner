@@ -5,7 +5,7 @@ import { slopeTile } from './dem.js';
 
 // Hangneigungs-Kacheln werden im Programm selbst aus dem Geländemodell berechnet
 maplibregl.addProtocol('slope', async (params) => {
-  const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
+  const [z, x, y] = params.url.replace('slope://', '').split('?')[0].split('/').map(Number);
   return { data: await slopeTile(z, x, y) };
 });
 
@@ -22,7 +22,7 @@ export const BASES = [
   { id: 's2', name: 'Satellit Europa (Sentinel-2)', maxzoom: 15,
     attribution: 'Sentinel-2 cloudless – <a href="https://s2maps.eu">s2maps.eu</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)' },
 ];
-const DEM_ATTR = 'Höhen: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a> (SRTM, EU-DEM © Copernicus, data.gv.at)';
+const DEM_ATTR = 'Höhen: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a> (SRTM, EU-DEM © Copernicus, data.gv.at) · Bayern: DGM1 © <a href="https://geodaten.bayern.de/opengeodata/">Bayerische Vermessungsverwaltung</a> (CC BY 4.0)';
 
 export const POI_ICON = {
   peak: '⛰️', saddle: '⛰', hut: '🏠', shelter: '🛖', water: '🚰', spring: '💧', food: '🍽️', bus: '🚌', train: '🚆', lift: '🚡', glacier: '🧊',
@@ -45,14 +45,20 @@ export class MapView {
       attribution: 'Wanderwege: <a href="https://hiking.waymarkedtrails.org">Waymarked Trails</a>' };
     layers.push({ id: 'hillshade', type: 'hillshade', source: 'dem-hs', layout: { visibility: 'none' },
       paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#3d3d3d', 'hillshade-highlight-color': '#ffffff' } });
-    sources.slope = { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, minzoom: 11, maxzoom: 14 };
+    sources.slope = { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, minzoom: 11, maxzoom: 16 };
     layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.75, 'raster-resampling': 'nearest' } });
     layers.push({ id: 'hiking', type: 'raster', source: 'hiking', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.85 } });
 
     const empty = { type: 'FeatureCollection', features: [] };
     sources.route = { type: 'geojson', data: empty };
     sources.hover = { type: 'geojson', data: empty };
+    sources.alts = { type: 'geojson', data: empty };
+    sources.drag = { type: 'geojson', data: empty };
     layers.push(
+      { id: 'alts-casing', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': ['case', ['get', 'hi'], 10, 7], 'line-opacity': 0.9 } },
+      { id: 'alts-line', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['get', 'hi'], 6, 4], 'line-opacity': 0.95 } },
       { id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 5, 15, 9], 'line-opacity': 0.9 } },
       { id: 'route-line', type: 'line', source: 'route', filter: ['!=', ['get', 'dashed'], true], layout: { 'line-join': 'round', 'line-cap': 'round' },
@@ -60,6 +66,7 @@ export class MapView {
       { id: 'route-dashed', type: 'line', source: 'route', filter: ['==', ['get', 'dashed'], true],
         paint: { 'line-color': '#555555', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 5], 'line-dasharray': [1.5, 1.2] } },
       { id: 'route-hit', type: 'line', source: 'route', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 16 } },
+      { id: 'drag-line', type: 'line', source: 'drag', paint: { 'line-color': '#1f2a44', 'line-width': 3, 'line-dasharray': [2, 1.5], 'line-opacity': 0.8 } },
       { id: 'hover', type: 'circle', source: 'hover',
         paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2a44', 'circle-stroke-width': 3 } },
     );
@@ -79,14 +86,41 @@ export class MapView {
     this.ready = new Promise((r) => this.map.once('load', r));
     this.map.getCanvas().style.cursor = 'crosshair';
 
+    // Route mit der Maus ziehen: neuer Zwischenpunkt dort, wo losgelassen wird
+    this.map.on('mousedown', 'route-hit', (e) => {
+      if (e.originalEvent.button !== 0 || e.originalEvent.target !== this.map.getCanvas()) return;
+      e.preventDefault();
+      const start = e.lngLat;
+      const startPt = e.point;
+      let moved = false;
+      const onMove = (ev) => {
+        if (!moved && Math.hypot(ev.point.x - startPt.x, ev.point.y - startPt.y) < 6) return;
+        if (!moved) { moved = true; this.h.onRouteDragStart?.(start); }
+        this.map.getCanvas().style.cursor = 'grabbing';
+        this.h.onRouteDrag?.(ev.lngLat);
+      };
+      const onUp = (ev) => {
+        this.map.off('mousemove', onMove);
+        this.map.getCanvas().style.cursor = 'crosshair';
+        if (moved) {
+          this._suppressClick = true;
+          setTimeout(() => { this._suppressClick = false; }, 50);
+          this.h.onRouteDrop?.(start, ev.lngLat);
+        }
+      };
+      this.map.on('mousemove', onMove);
+      this.map.once('mouseup', onUp);
+    });
+
     this.map.on('click', (e) => {
+      if (this._suppressClick) return;
       const p = e.point;
       const hit = this.map.queryRenderedFeatures([[p.x - 6, p.y - 6], [p.x + 6, p.y + 6]], { layers: ['route-hit'] });
       if (hit.length) this.h.onRouteClick?.(e.lngLat);
       else this.h.onMapClick?.(e.lngLat);
     });
     this.map.on('mousemove', 'route-hit', (e) => {
-      this.map.getCanvas().style.cursor = 'copy';
+      this.map.getCanvas().style.cursor = 'grab';
       this.h.onRouteHover?.(e.lngLat);
     });
     this.map.on('mouseleave', 'route-hit', () => {
@@ -144,6 +178,31 @@ export class MapView {
       add(run, coords);
     }
     this.map.getSource('route').setData({ type: 'FeatureCollection', features });
+  }
+
+  // Hangneigung neu zeichnen (z. B. nachdem genaue Höhendaten geladen wurden)
+  refreshSlope() {
+    this.map.getSource('slope')?.setTiles([`slope://{z}/{x}/{y}?v=${Date.now()}`]);
+  }
+
+  setDragPreview(coords) {
+    this.map.getSource('drag')?.setData({ type: 'FeatureCollection', features: coords ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] : [] });
+  }
+
+  // Wegvarianten: [{ coords: [[lon,lat],...], color, hi }]
+  setAlternatives(list) {
+    this.altMarkers?.forEach((m) => m.remove());
+    this.altMarkers = [];
+    this.map.getSource('alts')?.setData({ type: 'FeatureCollection', features: (list || []).map((a) => ({
+      type: 'Feature', properties: { color: a.color, hi: !!a.hi }, geometry: { type: 'LineString', coordinates: a.coords },
+    })) });
+    for (const a of list || []) {
+      if (!a.label) continue;
+      const mid = a.coords[Math.floor(a.coords.length / 2)];
+      const el = h('div.alt-label', { style: { background: a.color } }, a.label);
+      el.addEventListener('click', (e) => { e.stopPropagation(); a.onClick?.(); });
+      this.altMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(mid).addTo(this.map));
+    }
   }
 
   setHover(lonlat) {

@@ -2,6 +2,7 @@
 // Geländeneigung, Gletscher- und Klettersteigabschnitte.
 import { haversine } from './util.js';
 import { sampleElevations, sampleSlopes } from './dem.js';
+import { call } from './api.js';
 
 export const STEP = 20; // Abstand der Auswertungspunkte in Metern
 
@@ -24,7 +25,7 @@ function concatLegs(legs) {
       const a = attr[i] || {};
       out.push({
         lon: c[0], lat: c[1], ele: Number.isFinite(c[2]) ? c[2] : null,
-        sac: a.sac || 0, fer: !!a.ferrata, fsc: a.ferrata ? (a.fscale ?? -1) : null, wn: a.name || '',
+        sac: a.sac || 0, fer: !!a.ferrata, fsc: a.ferrata ? (a.fscale ?? -1) : null, wn: a.name || '', hw: a.hw || '',
         line: leg.mode === 'line' || !!leg.fallback, leg: li,
       });
     });
@@ -33,11 +34,11 @@ function concatLegs(legs) {
 }
 
 function resample(verts) {
-  const P = { lon: [], lat: [], src: [], d: [], sac: [], fer: [], fsc: [], wn: [], line: [], leg: [] };
+  const P = { lon: [], lat: [], src: [], d: [], sac: [], fer: [], fsc: [], wn: [], hw: [], line: [], leg: [] };
   if (verts.length === 0) return P;
   const push = (lon, lat, ele, d, v) => {
     P.lon.push(lon); P.lat.push(lat); P.src.push(ele); P.d.push(d);
-    P.sac.push(v.sac); P.fer.push(v.fer); P.fsc.push(v.fsc); P.wn.push(v.wn); P.line.push(v.line); P.leg.push(v.leg);
+    P.sac.push(v.sac); P.fer.push(v.fer); P.fsc.push(v.fsc); P.wn.push(v.wn); P.hw.push(v.hw); P.line.push(v.line); P.leg.push(v.leg);
   };
   push(verts[0].lon, verts[0].lat, verts[0].ele, 0, verts[0]);
   let dist = 0;
@@ -92,7 +93,7 @@ export function dinHours(distM, upM, downM, tempo = 1) {
   return (Math.max(th, tv) + Math.min(th, tv) / 2) / tempo;
 }
 
-export async function analyse(legs, { tempo = 1, pausePerHour = 10, slopes = true } = {}) {
+export async function analyse(legs, { tempo = 1, pausePerHour = 10, slopes = true, precise = false } = {}) {
   const verts = concatLegs(legs);
   if (verts.length < 2) return null;
   const P = resample(verts);
@@ -102,14 +103,19 @@ export async function analyse(legs, { tempo = 1, pausePerHour = 10, slopes = tru
   // Höhen aus dem Geländemodell; wo keins vorhanden ist, Höhen aus dem Routing/der Datei
   let dem = [];
   try { dem = await sampleElevations(lonlat); } catch { dem = []; }
+  // In Bayern: genaues 1-m-Geländemodell (DGM1), wo vorhanden
+  let fine = null;
+  if (precise) { try { fine = await call('dgm1:profile', { points: lonlat }); } catch { fine = null; } }
+  if (fine?.available) dem = lonlat.map((_, i) => fine.ele[i] ?? dem[i] ?? null);
   let raw = P.src.map((s, i) => (dem[i] != null ? dem[i] : s));
   let lastKnown = raw.find((v) => v != null) ?? 0;
   raw = raw.map((v) => { if (v == null) return lastKnown; lastKnown = v; return v; });
-  const ele = smooth(raw, 3);
+  const ele = smooth(raw, fine?.available ? 2 : 3);
 
   // Geländeneigung am Weg (für Lawinen-/Absturzgelände)
   let slope = new Array(n).fill(null);
   if (slopes) { try { slope = await sampleSlopes(lonlat); } catch { /* ohne Neigung */ } }
+  if (fine?.available) slope = lonlat.map((_, i) => fine.slope[i] ?? slope[i] ?? null);
 
   const { up, down } = climb(ele, 3);
   const walk = new Array(n).fill(0);
@@ -143,7 +149,7 @@ export async function analyse(legs, { tempo = 1, pausePerHour = 10, slopes = tru
 
   const bbox = [Math.min(...P.lat), Math.min(...P.lon), Math.max(...P.lat), Math.max(...P.lon)];
   return {
-    n, lon: P.lon, lat: P.lat, d: P.d, ele, sac: P.sac, fer: P.fer, fsc: P.fsc, wn: P.wn, line: P.line, leg: P.leg,
+    n, lon: P.lon, lat: P.lat, d: P.d, ele, sac: P.sac, fer: P.fer, fsc: P.fsc, wn: P.wn, hw: P.hw, line: P.line, leg: P.leg,
     slope, gl: new Uint8Array(n), glName: new Array(n).fill(null),
     walk, clock,
     dist: P.d[n - 1], up, down,
@@ -151,6 +157,7 @@ export async function analyse(legs, { tempo = 1, pausePerHour = 10, slopes = tru
     maxIdx, minIdx, maxEle: ele[maxIdx], minEle: ele[minIdx],
     sacDist, sacMax, ferrataDist, lineDist, steepest, slopeMax, steep30, glacierDist: 0, bbox,
     demOk: dem.some((v) => v != null),
+    precise: fine?.available ? { covered: fine.covered, n, tiles: fine.tiles } : null,
   };
 }
 

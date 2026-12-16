@@ -4,11 +4,12 @@ import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { join, dirname, normalize, extname, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createTileHandler } from './tiles.js';
+import { createTileHandler, prefetchTiles } from './tiles.js';
 import * as services from './services.js';
 import * as storage from './storage.js';
 import * as garmin from './garmin.js';
 import { initAvalanche, avalancheReport } from './avalanche.js';
+import * as dgm1 from './dgm1.js';
 import { APP_VERSION } from './util.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -60,10 +61,13 @@ async function serveStatic(pathname) {
   }
 }
 
+let tileHandler = null;
+
 function handle(channel, fn) {
-  ipcMain.handle(channel, async (_e, arg) => {
+  ipcMain.handle(channel, async (e, arg) => {
+    const send = (ch, payload) => { if (!e.sender.isDestroyed()) e.sender.send(ch, payload); };
     try {
-      return { ok: true, data: await fn(arg ?? {}) };
+      return { ok: true, data: await fn(arg ?? {}, send) };
     } catch (err) {
       console.error(`[${channel}]`, err?.message || err);
       return { ok: false, error: String(err?.message || err) };
@@ -79,6 +83,35 @@ function registerIpc(win) {
   handle('pois:query', services.pois);
   handle('geo:search', services.geocode);
   handle('avalanche:get', avalancheReport);
+  handle('dgm1:profile', (a, send) => dgm1.profile(a, send));
+  handle('dgm1:slopeTile', (a) => dgm1.slopeTile(a));
+  handle('offline:prefetch', async (a, send) => {
+    const tiles = await prefetchTiles(tileHandler, a, send);
+    let dgm = null;
+    if (a.dgm1 && a.points) dgm = await dgm1.prefetch(a.points, send);
+    return { tiles, dgm: dgm ? { tiles: dgm.tiles, available: dgm.available } : null };
+  });
+  handle('backup:export', async () => {
+    const data = await storage.backupData();
+    const res = await dialog.showSaveDialog(win, {
+      title: 'Datensicherung speichern',
+      defaultPath: join(app.getPath('documents'), `Wanderplaner-Sicherung_${new Date().toISOString().slice(0, 10)}.json`),
+      filters: [{ name: 'Wanderplaner-Sicherung', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    await writeFile(res.filePath, JSON.stringify(data));
+    return { path: res.filePath, tours: data.tours.length };
+  });
+  handle('backup:read', async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Datensicherung öffnen', filters: [{ name: 'Wanderplaner-Sicherung', extensions: ['json'] }], properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return { canceled: true };
+    const data = JSON.parse(await readFile(res.filePaths[0], 'utf8'));
+    if (data?.app !== 'Wanderplaner') throw new Error('Das ist keine Wanderplaner-Sicherung.');
+    return { data, summary: { tours: data.tours?.length || 0, created: data.created, gear: data.gear?.length || 0, activities: data.activities?.length || 0 } };
+  });
+  handle('backup:apply', ({ data }) => storage.restoreData(data));
 
   handle('tours:list', () => storage.listTours());
   handle('tours:load', ({ id }) => storage.loadTour(id));
@@ -189,7 +222,8 @@ app.whenReady().then(async () => {
   services.initServices(cache);
   initAvalanche(cache);
   await storage.initStorage(join(app.getPath('userData'), 'daten'));
-  const tileHandler = createTileHandler(cache);
+  tileHandler = createTileHandler(cache);
+  dgm1.initDgm1(cache);
 
   protocol.handle('wp', async (req) => {
     const url = new URL(req.url);

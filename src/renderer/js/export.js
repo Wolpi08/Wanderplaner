@@ -31,16 +31,15 @@ export function coursePoints(track, pois, points, turnaround, r = fullRange(trac
     if (!EXPORT_KINDS.has(p.kind) || p.index == null || !inR(p.index)) continue;
     out.push({ ...at(p.index), lat: p.lat, lon: p.lon, name: p.name, type: FIT_TYPE[p.kind] || 'generic', kind: p.kind });
   }
-  // eigene benannte Zwischenpunkte
+  // eigene benannte Zwischenpunkte: Punkt k liegt genau am Anfang von Teilstrecke k
   (points || []).forEach((p, k) => {
     if (!p.name || k === 0) return;
-    let best = r.i0; let bd = Infinity;
-    for (let j = r.i0; j <= r.i1; j++) {
-      const dd = (track.lat[j] - p.lat) ** 2 + (track.lon[j] - p.lon) ** 2;
-      if (dd < bd) { bd = dd; best = j; }
+    let idx = track.n - 1;
+    if (k < points.length - 1) {
+      for (let i = 0; i < track.n; i++) if (track.leg[i] === k) { idx = Math.max(0, i - 1); break; }
     }
-    if (bd > 1e-6) return; // Punkt liegt nicht in diesem Bereich
-    const c = at(best);
+    if (!inR(idx)) return; // Punkt liegt in einer anderen Etappe
+    const c = at(idx);
     if (out.some((o) => o.name === p.name && Math.abs(o.d - c.d) < 300)) return; // schon als Hütte/Gipfel drin
     out.push({ ...c, name: p.name, type: p.overnight ? 'shelter' : 'generic', kind: 'user' });
   });
