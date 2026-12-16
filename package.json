@@ -1,7 +1,7 @@
 {
   "name": "wanderplaner",
   "productName": "Wanderplaner",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Wanderungen am PC planen: Karte, Höhenprofil, Gehzeit, Wetter, Ausrüstung, Garmin-Export",
   "type": "module",
   "main": "src/main/main.js",

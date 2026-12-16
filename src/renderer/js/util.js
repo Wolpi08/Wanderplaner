@@ -23,6 +23,8 @@ export const fmtInt = (v) => (Number.isFinite(v) ? nf0.format(v) : '–');
 export const fmtKm = (m) => (Number.isFinite(m) ? `${nf1.format(m / 1000)} km` : '–');
 export const fmtM = (m) => (Number.isFinite(m) ? `${nf0.format(m)} m` : '–');
 export const fmt1 = (v) => (Number.isFinite(v) ? nf1.format(v) : '–');
+const nf2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const fmt2 = (v) => (Number.isFinite(v) ? nf2.format(v) : '–');
 
 export function fmtDur(hours) {
   if (!Number.isFinite(hours)) return '–';
@@ -128,3 +130,4 @@ export const SAC_INFO = [
   { label: 'T6 schwieriges Alpinwandern', short: 'T6', color: '#111111' },
 ];
 export const FERRATA_COLOR = '#0b8a6b';
+export const GLACIER_COLOR = '#29a8e0';

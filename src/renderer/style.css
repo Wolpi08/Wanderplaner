@@ -96,6 +96,7 @@ a { color: var(--navy); }
 }
 .pt-marker.start { background: var(--green); border-color: #fff; color: #fff; }
 .pt-marker.end { background: var(--accent); border-color: #fff; color: #fff; }
+.pt-marker.night { background: #4b3f8f; border-color: #fff; color: #fff; width: 30px; height: 26px; border-radius: 13px; font-size: 10.5px; }
 .poi-marker {
   font-size: 15px; line-height: 1; cursor: pointer; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5));
   background: rgba(255,255,255,.85); border-radius: 50%; padding: 3px;
@@ -229,3 +230,49 @@ ol.howto { padding-left: 20px; margin: 6px 0; line-height: 1.5; font-size: 13px;
 .toast.error { background: var(--red); }
 .toast.ok { background: var(--green); }
 .toast.hide { opacity: 0; }
+
+/* ------------------------------------------------ Version 0.2 */
+.slope-legend { gap: 4px; font-size: 11.5px; }
+.slope-legend span { display: flex; align-items: center; gap: 3px; }
+.slope-legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; }
+.profile-head { display: flex; align-items: center; gap: 12px; padding: 5px 12px 0 12px; }
+.profile-head .profile-legend { padding: 0; }
+.profile-mode { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; flex: none; }
+.profile-mode button { border: 0; background: #fff; padding: 2px 8px; font-size: 11.5px; cursor: pointer; color: var(--muted); }
+.profile-mode button.on { background: var(--navy); color: #fff; }
+.stage-card { border-left: 4px solid #4b3f8f; }
+.stage-card .stage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.stage-card .stage-head input { width: 90px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.stage-card .stage-line { font-size: 13px; }
+.stage-card .stage-warn { font-size: 12.5px; color: var(--red); margin-top: 3px; }
+tr.day-head td { background: #efeaf8; color: #4b3f8f; font-weight: 700; font-size: 12.5px; }
+.section-card { border-left: 4px solid var(--yellow); }
+.section-card.glacier { border-left-color: #29a8e0; }
+.section-card.ferrata { border-left-color: #0b8a6b; }
+.section-card.alpine { border-left-color: #2f63c8; }
+.section-card.steep { border-left-color: #ff8c00; }
+.section-card ul { margin: 6px 0 4px; padding-left: 18px; font-size: 12.5px; line-height: 1.45; }
+.section-card .sec-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.av-badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-weight: 700; font-size: 13px; border: 1px solid rgba(0,0,0,.15); }
+.av-badge.small { padding: 1px 7px; font-size: 12px; }
+.av-summary { margin: 6px 0 10px; font-size: 13px; }
+.av-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.av-row { margin: 3px 0; font-size: 13px; }
+.av-problem { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.rose { display: inline-block; width: 44px; height: 44px; flex: none; }
+.av-text summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 6px; }
+.av-text p { margin: 4px 0; line-height: 1.45; }
+.food .food-day { padding: 6px 0; border-bottom: 1px solid #f0ece3; font-size: 13px; }
+.food .food-title { font-weight: 700; color: var(--navy); margin-bottom: 3px; }
+.food .food-day div { margin: 2px 0; }
+.food .food-ideas { font-size: 12.5px; line-height: 1.45; margin-top: 8px; }
+.food .food-ideas div { margin: 4px 0; }
+.food .food-tips { margin-top: 6px; }
+.missing { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.calib-result { background: #e5f2e9; border-color: #c4e2cd; }
+.calib-table td, .calib-table th { font-size: 12px; }
+.stage-exp { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid #f0ece3; font-size: 13px; }
+.stage-exp .btns { display: flex; gap: 4px; flex: none; }
+
+.maplibregl-marker.pt-marker { z-index: 3; }
+.maplibregl-marker.poi-marker { z-index: 2; }

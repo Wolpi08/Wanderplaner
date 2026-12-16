@@ -7,6 +7,7 @@ const CHANNELS = new Set([
   'gear:load', 'gear:save', 'settings:load', 'settings:save',
   'export:fit', 'garmin:detect', 'garmin:copy',
   'file:save', 'file:openGpx', 'print:pdf', 'shell:open', 'app:info',
+  'avalanche:get', 'activities:load', 'activities:save', 'activities:device', 'activities:files',
 ]);
 
 contextBridge.exposeInMainWorld('wp', {

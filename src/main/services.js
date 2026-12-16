@@ -69,6 +69,7 @@ function parseBrouter(data) {
       hw: t.highway || '',
       surface: t.surface || '',
       ferrata: t.highway === 'via_ferrata' || t.via_ferrata_scale !== undefined,
+      fscale: t.via_ferrata_scale !== undefined ? Number(t.via_ferrata_scale) : (t.highway === 'via_ferrata' ? -1 : null),
       vis: t.trail_visibility || '',
       name: t.name || '',
     });
@@ -230,12 +231,44 @@ const OVERPASS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
+// Gletscher-Umrisse: Wege und Multipolygone zu geschlossenen Ringen zusammensetzen
+const samePt = (a, b) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+function assembleRings(parts) {
+  const pool = parts.filter((p) => p.length >= 2).map((p) => p.slice());
+  const rings = [];
+  while (pool.length) {
+    let ring = pool.shift();
+    for (let guard = 0; guard < 2000 && !samePt(ring[0], ring[ring.length - 1]); guard++) {
+      const end = ring[ring.length - 1];
+      const k = pool.findIndex((w) => samePt(w[0], end) || samePt(w[w.length - 1], end));
+      if (k < 0) break;
+      const w = pool.splice(k, 1)[0];
+      if (!samePt(w[0], end)) w.reverse();
+      ring = ring.concat(w.slice(1));
+    }
+    if (ring.length >= 4) rings.push(ring);
+  }
+  return rings;
+}
+function glacierShape(el) {
+  const geo = (g) => (g || []).filter((p) => p).map((p) => [p.lon, p.lat]);
+  if (el.type === 'way') return { outer: assembleRings([geo(el.geometry)]), inner: [] };
+  const members = el.members || [];
+  return {
+    outer: assembleRings(members.filter((m) => m.type === 'way' && m.role !== 'inner').map((m) => geo(m.geometry))),
+    inner: assembleRings(members.filter((m) => m.type === 'way' && m.role === 'inner').map((m) => geo(m.geometry))),
+  };
+}
+
 export async function pois({ bbox, line }) {
   // Nur für automatische Tests: feste Beispieldaten statt Online-Abfrage
-  if (process.env.WP_FAKE_POIS) return JSON.parse(await readFile(process.env.WP_FAKE_POIS, 'utf8'));
+  if (process.env.WP_FAKE_POIS) {
+    const fake = JSON.parse(await readFile(process.env.WP_FAKE_POIS, 'utf8'));
+    return Array.isArray(fake) ? { pois: fake, glaciers: [] } : fake;
+  }
   const [s, w, n, e] = bbox.map((v) => v.toFixed(5));
   const lineStr = line.map(([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`).join(',');
-  const query = `[out:json][timeout:60][bbox:${s},${w},${n},${e}];
+  const query = `[out:json][timeout:90][bbox:${s},${w},${n},${e}];
 (
   node["natural"="peak"];
   node["natural"="saddle"]["name"];
@@ -249,9 +282,12 @@ export async function pois({ bbox, line }) {
   nwr["aerialway"="station"];
 );
 out center tags;
-way(around:40,${lineStr})["natural"="glacier"];
-out tags center 10;`;
-  return diskCache('pois', query, 7 * 24 * 3600 * 1000, async () => {
+(
+  way(around:60,${lineStr})["natural"="glacier"];
+  relation(around:60,${lineStr})["natural"="glacier"];
+);
+out geom;`;
+  return diskCache('pois2', query, 7 * 24 * 3600 * 1000, async () => {
     let lastErr;
     for (const url of OVERPASS) {
       try {
@@ -259,13 +295,19 @@ out tags center 10;`;
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: `data=${encodeURIComponent(query)}`,
-        }, 70000);
-        return (data.elements || []).map((el) => ({
+        }, 100000);
+        const elements = data.elements || [];
+        const glaciers = elements
+          .filter((el) => el.tags?.natural === 'glacier' && (el.geometry || el.members))
+          .map((el) => ({ id: `${el.type}/${el.id}`, name: el.tags.name || null, tags: el.tags, ...glacierShape(el) }))
+          .filter((g) => g.outer.length);
+        const list = elements.filter((el) => !(el.tags?.natural === 'glacier')).map((el) => ({
           id: `${el.type}/${el.id}`,
           lat: el.lat ?? el.center?.lat,
           lon: el.lon ?? el.center?.lon,
           tags: el.tags || {},
         })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+        return { pois: list, glaciers };
       } catch (e) { lastErr = e; }
     }
     throw lastErr;

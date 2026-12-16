@@ -17,16 +17,24 @@ const WMO = {
 export const wmoText = (c) => WMO[c]?.[0] ?? '–';
 export const wmoIcon = (c) => WMO[c]?.[1] ?? '❔';
 
-// Punkte, für die das Wetter abgefragt wird: Start, höchster Punkt, Ziel (+ Hütten bei Übernachtung)
-export function weatherPoints(track, start, pois) {
-  const at = (i) => new Date(start.getTime() + track.clock[i] * 3600000);
-  const peak = (pois || []).filter((p) => p.kind === 'peak' && p.index != null)
-    .sort((a, b) => Math.abs(a.index - track.maxIdx) - Math.abs(b.index - track.maxIdx))[0];
-  const summitName = peak && Math.abs(track.d[peak.index] - track.d[track.maxIdx]) < 400 ? peak.name : 'Höchster Punkt';
-  const pts = [{ key: 'start', label: 'Start', i: 0 }];
-  if (track.maxIdx > 5 && track.maxIdx < track.n - 6) pts.push({ key: 'top', label: summitName, i: track.maxIdx });
-  pts.push({ key: 'end', label: 'Ziel', i: track.n - 1 });
-  return pts.map((p) => ({ ...p, lat: track.lat[p.i], lon: track.lon[p.i], ele: track.ele[p.i], time: at(p.i) }));
+// Punkte, für die das Wetter abgefragt wird: je Etappe Start, höchster Punkt und Ankunft
+export function weatherPoints(track, stages, pois) {
+  const peakName = (idx) => {
+    const peak = (pois || []).filter((p) => p.kind === 'peak' && p.index != null)
+      .sort((a, b) => Math.abs(a.index - idx) - Math.abs(b.index - idx))[0];
+    return peak && Math.abs(track.d[peak.index] - track.d[idx]) < 400 ? peak.name : 'Höchster Punkt';
+  };
+  const multi = stages.length > 1;
+  const pts = [];
+  stages.forEach((st, k) => {
+    const pre = multi ? `Tag ${k + 1} · ` : '';
+    const win = { stage: k, from: st.start, to: st.end };
+    if (k === 0 || stages.length <= 4) pts.push({ ...win, key: 'start', label: pre + (k === 0 ? 'Start' : `Start ${st.startName}`), i: st.i0, time: st.start });
+    if (st.maxIdx > st.i0 + 5 && st.maxIdx < st.i1 - 5) pts.push({ ...win, key: 'top', label: pre + peakName(st.maxIdx), i: st.maxIdx, time: new Date(track.time[st.maxIdx]) });
+    pts.push({ ...win, key: 'end', label: pre + (st.stay ? `Ankunft ${st.endName}` : 'Ziel'), i: st.i1, time: st.end, stay: st.stay,
+      nightTo: stages[k + 1]?.start || (st.stay ? new Date(st.end.getTime() + 14 * 3600000) : null) });
+  });
+  return pts.map((p) => ({ ...p, lat: track.lat[p.i], lon: track.lon[p.i], ele: track.ele[p.i] }));
 }
 
 function thunderLevel(code, cape, prob) {
@@ -36,25 +44,29 @@ function thunderLevel(code, cape, prob) {
   return 0;
 }
 
-export async function loadWeather(tourDate, start, track, pts) {
+export async function loadWeather(stages, pts) {
   const today = localIsoDate();
-  const daysAhead = daysBetween(today, tourDate);
-  if (daysAhead > 15) {
-    const top = pts.find((p) => p.key === 'top') || pts[pts.length - 1];
-    const clim = await call('weather:climate', { points: [pts[0], top].map(({ lat, lon, ele }) => ({ lat, lon, ele })), date: tourDate });
-    return { mode: 'climate', daysAhead, climate: clim, labels: [pts[0].label, top.label], eles: [pts[0].ele, top.ele] };
+  const firstDate = stages[0].date;
+  const lastTime = pts.reduce((m, p) => Math.max(m, (p.nightTo || p.time).getTime()), 0);
+  const endDate = localIsoDate(new Date(lastTime));
+  const daysAhead = daysBetween(today, firstDate);
+  const nightsWanted = pts.filter((p) => p.key === 'end' && p.stay);
+  if (daysBetween(today, endDate) > 15) {
+    const top = pts.reduce((a, b) => (b.ele > a.ele ? b : a), pts[0]);
+    const clim = await call('weather:climate', { points: [pts[0], top].map(({ lat, lon, ele }) => ({ lat, lon, ele })), date: firstDate });
+    const nights = nightsWanted.map((p) => ({ label: p.label, ele: p.ele, minTemp: clim.points[1]?.tminMean ?? null, typical: true }));
+    return { mode: 'climate', daysAhead, climate: clim, labels: [pts[0].label, top.label], eles: [pts[0].ele, top.ele], nights };
   }
   if (daysAhead < -85) return { mode: 'none', daysAhead };
 
-  const endDate = localIsoDate(pts[pts.length - 1].time);
   const res = await call('weather:forecast', {
     points: pts.map(({ lat, lon, ele }) => ({ lat, lon, ele })),
-    date: tourDate,
-    endDate: endDate > tourDate ? endDate : tourDate,
+    date: firstDate < today && daysAhead >= -85 ? firstDate : firstDate,
+    endDate: endDate > firstDate ? endDate : firstDate,
   });
-  const endTime = pts[pts.length - 1].time;
   const agg = { minFeels: Infinity, minTemp: Infinity, maxTemp: -Infinity, maxPrecProb: 0, precSum: 0, maxGust: 0,
     maxCape: 0, thunder: 0, thunderFrom: null, minFreezing: Infinity, maxSnow: 0, maxUv: 0 };
+  const num = (x) => (typeof x === 'number' ? x : null);
 
   const points = pts.map((p, k) => {
     const H = res.points[k]?.hourly;
@@ -69,21 +81,23 @@ export async function loadWeather(tourDate, start, track, pts) {
     };
   });
 
-  // Werte über den ganzen Tourzeitraum (Start bis Ziel) an allen Punkten
+  // Werte über die Gehzeit der jeweiligen Etappe an allen Punkten
+  const firstOfStage = new Set();
   pts.forEach((p, k) => {
     const H = res.points[k]?.hourly;
     if (!H) return;
-    const from = hourKey(new Date(pts[0].time.getTime() - 30 * 60000));
-    const to = hourKey(new Date(endTime.getTime() + 30 * 60000));
+    const from = hourKey(new Date(p.from.getTime() - 30 * 60000));
+    const to = hourKey(new Date(p.to.getTime() + 30 * 60000));
+    const countPrec = !firstOfStage.has(p.stage);
+    firstOfStage.add(p.stage);
     H.time.forEach((t, i) => {
       if (t < from || t > to) return;
-      const num = (x) => (typeof x === 'number' ? x : null);
       const feels = num(H.apparent_temperature[i]);
       const temp = num(H.temperature_2m[i]);
       if (feels != null) agg.minFeels = Math.min(agg.minFeels, feels);
       if (temp != null) { agg.minTemp = Math.min(agg.minTemp, temp); agg.maxTemp = Math.max(agg.maxTemp, temp); }
       agg.maxPrecProb = Math.max(agg.maxPrecProb, num(H.precipitation_probability[i]) ?? 0);
-      if (k === 0) agg.precSum += num(H.precipitation[i]) ?? 0;
+      if (countPrec) agg.precSum += num(H.precipitation[i]) ?? 0;
       agg.maxGust = Math.max(agg.maxGust, num(H.wind_gusts_10m[i]) ?? 0);
       agg.maxCape = Math.max(agg.maxCape, num(H.cape[i]) ?? 0);
       const fl = num(H.freezing_level_height[i]);
@@ -96,21 +110,36 @@ export async function loadWeather(tourDate, start, track, pts) {
     });
   });
 
-  // Tagesverlauf am höchsten Punkt (für die Stundentabelle)
-  const topK = pts.findIndex((p) => p.key === 'top');
-  const Ht = res.points[topK >= 0 ? topK : 0]?.hourly;
-  const hours = [];
-  if (Ht) {
-    Ht.time.forEach((t, i) => {
-      if (!t.startsWith(tourDate)) return;
+  // Nächte an den Übernachtungsorten: tiefste Temperatur zwischen Ankunft und Aufbruch
+  const nights = [];
+  pts.forEach((p, k) => {
+    if (p.key !== 'end' || !p.stay || !p.nightTo) return;
+    const H = res.points[k]?.hourly;
+    if (!H) return;
+    const from = hourKey(p.time);
+    const to = hourKey(p.nightTo);
+    let min = Infinity;
+    H.time.forEach((t, i) => { if (t >= from && t <= to && num(H.temperature_2m[i]) != null) min = Math.min(min, H.temperature_2m[i]); });
+    if (min < Infinity) nights.push({ label: p.label.replace(/^Tag \d+ · Ankunft /, ''), ele: p.ele, minTemp: min, stage: p.stage });
+  });
+
+  // Tagesverlauf am höchsten Punkt jeder Etappe (Stundentabelle)
+  const hoursList = [];
+  stages.forEach((st, s) => {
+    const cand = pts.map((p, k) => ({ p, k })).filter(({ p }) => p.stage === s);
+    const pick = cand.find(({ p }) => p.key === 'top') || cand[cand.length - 1];
+    const H = res.points[pick?.k]?.hourly;
+    if (!H) return;
+    const hours = [];
+    H.time.forEach((t, i) => {
+      if (!t.startsWith(st.date)) return;
       const hr = Number(t.slice(11, 13));
       if (hr < 5 || hr > 21) return;
-      hours.push({ t, hr, temp: Ht.temperature_2m[i], feels: Ht.apparent_temperature[i], prob: Ht.precipitation_probability[i],
-        code: Ht.weather_code[i], gust: Ht.wind_gusts_10m[i], cape: Ht.cape[i] });
+      hours.push({ t, hr, temp: H.temperature_2m[i], prob: H.precipitation_probability[i], code: H.weather_code[i], gust: H.wind_gusts_10m[i] });
     });
-  }
-  const daily = res.points[0]?.daily;
-  return { mode: 'forecast', daysAhead, fetchedAt: res.fetchedAt, points, agg, hours, hoursLabel: pts[topK >= 0 ? topK : 0].label, daily };
+    hoursList.push({ label: pick.p.label, date: st.date, hours });
+  });
+  return { mode: 'forecast', daysAhead, fetchedAt: res.fetchedAt, points, agg, hoursList, nights, multi: stages.length > 1 };
 }
 
 // ----------------------------------------------------------------- Darstellung
@@ -169,14 +198,20 @@ export function renderWeather(box, wx, ctx) {
         cell('Schneehöhe', p.snow ? `${fmtInt(p.snow * 100)} cm` : '–'),
       )));
   }
-  if (wx.hours?.length) {
+  for (const hl of wx.hoursList || []) {
+    if (!hl.hours.length) continue;
     const tbl = h('table.wx-hours');
-    tbl.append(h('tr', h('th', 'Uhr'), ...wx.hours.map((x) => h('th', String(x.hr)))));
-    tbl.append(h('tr', h('td', ''), ...wx.hours.map((x) => h('td.ic', { title: wmoText(x.code) }, wmoIcon(x.code)))));
-    tbl.append(h('tr', h('td', '°C'), ...wx.hours.map((x) => h('td', fmtInt(x.temp)))));
-    tbl.append(h('tr', h('td', 'Regen %'), ...wx.hours.map((x) => h(`td${x.prob >= 50 ? '.hi' : ''}`, fmtInt(x.prob)))));
-    tbl.append(h('tr', h('td', 'Böen'), ...wx.hours.map((x) => h(`td${x.gust >= 50 ? '.hi' : ''}`, fmtInt(x.gust)))));
-    put(box, h('h4', `Tagesverlauf ${wx.hoursLabel}`), h('div.scroll-x', tbl));
+    tbl.append(h('tr', h('th', 'Uhr'), ...hl.hours.map((x) => h('th', String(x.hr)))));
+    tbl.append(h('tr', h('td', ''), ...hl.hours.map((x) => h('td.ic', { title: wmoText(x.code) }, wmoIcon(x.code)))));
+    tbl.append(h('tr', h('td', '°C'), ...hl.hours.map((x) => h('td', fmtInt(x.temp)))));
+    tbl.append(h('tr', h('td', 'Regen %'), ...hl.hours.map((x) => h(`td${x.prob >= 50 ? '.hi' : ''}`, fmtInt(x.prob)))));
+    tbl.append(h('tr', h('td', 'Böen'), ...hl.hours.map((x) => h(`td${x.gust >= 50 ? '.hi' : ''}`, fmtInt(x.gust)))));
+    put(box, h('h4', `Tagesverlauf ${hl.label}${wx.multi ? ` (${fmtDate(hl.date)})` : ''}`), h('div.scroll-x', tbl));
+  }
+  if (wx.nights?.length) {
+    put(box, h('h4', '🌙 Nächte'), wx.nights.map((n) => h('div.wx-card',
+      h('div.wx-head', h('b', n.label), h('span.muted', `${fmtInt(n.ele)} m`)),
+      h('div', `Tiefste Temperatur in der Nacht: `, h('b', `${fmt1(n.minTemp)} °C`)))));
   }
   put(box, h('p.muted.small', `Quelle: Open-Meteo (DWD, ECMWF u. a.), höhenangepasst. Stand: ${fmtTime(new Date(wx.fetchedAt))} Uhr.`));
   if (ctx?.onRefresh) put(box, h('button.btn.small', { onclick: ctx.onRefresh }, '↻ Wetter neu laden'));
@@ -185,7 +220,7 @@ export function renderWeather(box, wx, ctx) {
 function cell(label, value) { return h('div.wx-cell', h('span.muted', label), h('b', value)); }
 
 // ----------------------------------------------------------------- Bester Tag (nächste 16 Tage)
-export async function loadBestDays(track, startHHMM, durationH) {
+export async function loadBestDays(track, startHHMM, durationH, span = 1) {
   const top = { lat: track.lat[track.maxIdx], lon: track.lon[track.maxIdx], ele: track.maxEle };
   const st = { lat: track.lat[0], lon: track.lon[0], ele: track.ele[0] };
   const res = await call('weather:days', { points: [st, top] });
@@ -224,7 +259,19 @@ export async function loadBestDays(track, startHHMM, durationH) {
     score = Math.max(0, Math.min(100, Math.round(score)));
     days.push({ date, score, maxProb, sumPrec, maxGust, thunder, minFeels, worst, uncertain: k > 7 });
   }
-  return days;
+  if (span <= 1) return days;
+  // Mehrtagestour: alle Tage ab dem Starttag zählen, der schlechteste Tag besonders stark
+  const out = [];
+  for (let k = 0; k + span <= days.length; k++) {
+    const win = days.slice(k, k + span);
+    const mean = win.reduce((a, d) => a + d.score, 0) / span;
+    const min = Math.min(...win.map((d) => d.score));
+    const worstDay = win.reduce((a, d) => (d.score < a.score ? d : a), win[0]);
+    out.push({ ...worstDay, date: days[k].date, score: Math.round(0.5 * mean + 0.5 * min), span,
+      thunder: Math.max(...win.map((d) => d.thunder)), maxProb: Math.max(...win.map((d) => d.maxProb)),
+      maxGust: Math.max(...win.map((d) => d.maxGust)), uncertain: k + span - 1 > 7 });
+  }
+  return out;
 }
 
 export function renderBestDays(box, days, selectedDate, onPick) {
@@ -246,5 +293,8 @@ export function renderBestDays(box, days, selectedDate, onPick) {
     h('span.bd-ic', d.thunder === 2 ? '⛈️' : wmoIcon(d.worst)),
     h('span.bd-score', String(d.score))));
   }
-  put(box, row, h('p.muted.small', 'Punkte 0–100 für dein Zeitfenster (Regen, Wind, Gewitter, Kälte). Grün = gut. Ab Tag 8 unsicher (blass). Klick setzt das Datum.'));
+  const span = days[0]?.span || 1;
+  put(box, row, h('p.muted.small', span > 1
+    ? `Punkte 0–100 für alle ${span} Tourentage ab diesem Starttag (der schlechteste Tag zählt doppelt). Grün = gut. Blass = unsichere Vorhersage. Klick setzt den Starttag.`
+    : 'Punkte 0–100 für dein Zeitfenster (Regen, Wind, Gewitter, Kälte). Grün = gut. Ab Tag 8 unsicher (blass). Klick setzt das Datum.'));
 }

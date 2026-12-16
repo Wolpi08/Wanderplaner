@@ -36,7 +36,9 @@
           <label title="Markierte Wanderwege einblenden"><input type="checkbox" id="ov-hiking"> Wanderwege</label>
           <label title="Geländeschattierung"><input type="checkbox" id="ov-hillshade"> Relief</label>
           <label title="Gelände dreidimensional (rechte Maustaste ziehen zum Neigen)"><input type="checkbox" id="ov-3d"> 3D</label>
+          <label title="Hangneigung über 30° einfärben (wichtig bei Schnee/Lawinen)"><input type="checkbox" id="ov-slope"> Hangneigung</label>
         </div>
+        <div class="tool-row slope-legend" id="slope-legend" hidden></div>
         <div class="tool-row seg" title="Wie sollen neue Punkte verbunden werden?">
           <span class="muted">Neue Punkte:</span>
           <label><input type="radio" name="newmode" value="route" checked> Wanderweg</label>
@@ -70,7 +72,7 @@
     </aside>
 
     <section id="profile-wrap">
-      <div class="profile-legend" id="legend"></div>
+      <div class="profile-head"><div class="profile-mode" id="profile-mode"></div><div class="profile-legend" id="legend"></div></div>
       <div class="profile-canvas-wrap">
         <canvas id="profile"></canvas>
         <div id="profile-tip" class="profile-tip" hidden></div>

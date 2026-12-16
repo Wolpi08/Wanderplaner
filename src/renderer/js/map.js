@@ -1,6 +1,13 @@
 // Karte (MapLibre): Hintergrundkarten, Wanderwege, Relief, 3D, Route, Punkte, Hütten & Co.
 import { tileUrl } from './api.js';
-import { SAC_INFO, FERRATA_COLOR, h } from './util.js';
+import { SAC_INFO, FERRATA_COLOR, GLACIER_COLOR, h } from './util.js';
+import { slopeTile } from './dem.js';
+
+// Hangneigungs-Kacheln werden im Programm selbst aus dem Geländemodell berechnet
+maplibregl.addProtocol('slope', async (params) => {
+  const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
+  return { data: await slopeTile(z, x, y) };
+});
 
 const OSM = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende';
 export const BASES = [
@@ -38,6 +45,8 @@ export class MapView {
       attribution: 'Wanderwege: <a href="https://hiking.waymarkedtrails.org">Waymarked Trails</a>' };
     layers.push({ id: 'hillshade', type: 'hillshade', source: 'dem-hs', layout: { visibility: 'none' },
       paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#3d3d3d', 'hillshade-highlight-color': '#ffffff' } });
+    sources.slope = { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, minzoom: 11, maxzoom: 14 };
+    layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.75, 'raster-resampling': 'nearest' } });
     layers.push({ id: 'hiking', type: 'raster', source: 'hiking', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.85 } });
 
     const empty = { type: 'FeatureCollection', features: [] };
@@ -112,11 +121,11 @@ export class MapView {
     const features = [];
     if (track && track.n >= 2) {
       // Die Eigenschaften von Punkt i beschreiben den Abschnitt von i-1 nach i.
-      const cls = (i) => (track.line[i] ? 'L' : track.fer[i] ? 'F' : String(track.sac[i]));
+      const cls = (i) => (track.gl?.[i] ? 'G' : track.line[i] ? 'L' : track.fer[i] ? 'F' : String(track.sac[i]));
       const add = (k, coords) => features.push({
         type: 'Feature',
         properties: {
-          color: k === 'F' ? FERRATA_COLOR : k === 'L' ? '#555555' : SAC_INFO[Number(k)].color,
+          color: k === 'G' ? GLACIER_COLOR : k === 'F' ? FERRATA_COLOR : k === 'L' ? '#555555' : SAC_INFO[Number(k)].color,
           dashed: k === 'L',
         },
         geometry: { type: 'LineString', coordinates: coords },
@@ -145,11 +154,15 @@ export class MapView {
 
   setPoints(points, legsMode) {
     this.pointMarkers.forEach((m) => m.remove());
+    let nightNo = 0;
     this.pointMarkers = points.map((p, i) => {
       const isStart = i === 0;
       const isEnd = i === points.length - 1 && points.length > 1;
-      const label = isStart ? 'S' : isEnd ? 'Z' : String(i);
-      const el = h(`div.pt-marker${isStart ? '.start' : ''}${isEnd ? '.end' : ''}`, { title: p.name || '' }, label);
+      const night = !isStart && !isEnd && p.overnight;
+      if (night) nightNo++;
+      const label = isStart ? 'S' : isEnd ? 'Z' : night ? `Ü${nightNo}` : String(i);
+      const el = h(`div.pt-marker${isStart ? '.start' : ''}${isEnd ? '.end' : ''}${night ? '.night' : ''}`,
+        { title: p.name || (night ? 'Übernachtung' : '') }, label);
       const fixed = legsMode?.[i - 1] === 'track' || legsMode?.[i] === 'track';
       const m = new maplibregl.Marker({ element: el, draggable: !fixed })
         .setLngLat([p.lon, p.lat])

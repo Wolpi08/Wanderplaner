@@ -28,31 +28,30 @@ export const KIND_NAME = {
 export async function loadPois(track) {
   const pad = 0.005;
   const [s, w, n, e] = track.bbox;
-  const raw = await call('pois:query', { bbox: [s - pad, w - pad, n + pad, e + pad], line: simplifiedLine(track, 250) });
+  const res = await call('pois:query', { bbox: [s - pad, w - pad, n + pad, e + pad], line: simplifiedLine(track, 150) });
+  const raw = Array.isArray(res) ? res : res.pois || [];
+  const glaciers = Array.isArray(res) ? [] : res.glaciers || [];
   const out = [];
-  let glacier = false;
   for (const p of raw) {
     const kind = classify(p.tags);
-    if (!kind) continue;
-    if (kind === 'glacier') { glacier = true; continue; }
+    if (!kind || kind === 'glacier') continue;
     const near = nearestIndex(track, p.lat, p.lon);
     if (near.dist > (MAX_DIST[kind] ?? 100)) continue;
     const name = p.tags.name || (kind === 'water' ? 'Trinkwasser' : kind === 'spring' ? 'Quelle' : KIND_NAME[kind]);
     out.push({ ...p, kind, name, index: near.index, off: near.dist, ele: Number(p.tags.ele) || null });
   }
-  // Doppelte (gleicher Name, nah beieinander) entfernen
   out.sort((a, b) => a.index - b.index || a.off - b.off);
   const dedup = [];
   for (const p of out) {
     if (dedup.some((q) => q.kind === p.kind && q.name === p.name && Math.abs(q.index - p.index) < 15)) continue;
     dedup.push(p);
   }
-  return { list: dedup, glacier };
+  return { list: dedup, glaciers };
 }
 
 // Längster Abschnitt ohne sichere Wasserstelle (Hütte, Einkehr, Trinkwasserbrunnen) in Stunden
-export function waterGap(track, pois) {
-  const idx = [0, ...pois.filter((p) => ['hut', 'water', 'food'].includes(p.kind)).map((p) => p.index), track.n - 1].sort((a, b) => a - b);
+export function waterGap(track, pois, extra = []) {
+  const idx = [0, ...extra, ...pois.filter((p) => ['hut', 'water', 'food'].includes(p.kind)).map((p) => p.index), track.n - 1].sort((a, b) => a - b);
   let best = { hours: 0, from: 0, to: track.n - 1 };
   for (let k = 1; k < idx.length; k++) {
     const hrs = track.clock[idx[k]] - track.clock[idx[k - 1]];
@@ -61,9 +60,9 @@ export function waterGap(track, pois) {
   return best;
 }
 
-export function poiPopup(p, track, start) {
+export function poiPopup(p, track, onStay) {
   const t = p.tags;
-  const time = start && p.index != null ? new Date(start.getTime() + track.clock[p.index] * 3600000) : null;
+  const time = track?.time && p.index != null ? new Date(track.time[p.index]) : null;
   const rows = [];
   if (t.ele) rows.push(['Höhe', `${fmtInt(Number(t.ele))} m`]);
   if (p.index != null) rows.push(['Auf der Route', `bei ${fmtKm(track.d[p.index])}${time ? `, ca. ${fmtTime(time)} Uhr` : ''}`]);
@@ -81,5 +80,7 @@ export function poiPopup(p, track, start) {
     h('h4', p.name),
     h('table', rows.map(([k, v]) => h('tr', h('td.muted', k), h('td', v)))),
     web ? h('a', { href: web, target: '_blank', html: `${esc(web.replace(/^https?:\/\//, '').slice(0, 40))} ↗` }) : null,
+    onStay && ['hut', 'shelter'].includes(p.kind)
+      ? h('div.row', h('button.btn.small.primary', { onclick: () => onStay(p) }, '🛏️ Hier übernachten (Etappenende)')) : null,
     h('div.muted.small', 'Angaben aus OpenStreetMap – vor der Tour prüfen.'));
 }

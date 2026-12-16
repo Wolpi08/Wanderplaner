@@ -45,3 +45,5 @@ export async function loadGear() { return readJson(join(base, 'ausruestung.json'
 export async function saveGear(gear) { await writeJson(join(base, 'ausruestung.json'), gear); return { ok: true }; }
 export async function loadSettings() { return readJson(join(base, 'einstellungen.json'), {}); }
 export async function saveSettings(s) { await writeJson(join(base, 'einstellungen.json'), s); return { ok: true }; }
+export async function loadActivities() { return readJson(join(base, 'aufzeichnungen.json'), []); }
+export async function saveActivities(a) { await writeJson(join(base, 'aufzeichnungen.json'), a); return { ok: true }; }

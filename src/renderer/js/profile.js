@@ -1,7 +1,22 @@
-// Höhenprofil: Fläche eingefärbt nach Schwierigkeit, Uhrzeiten oben, Hütten/Gipfel als Symbole.
-import { SAC_INFO, FERRATA_COLOR, fmtInt, fmt1, fmtTime } from './util.js';
+// Höhenprofil: Fläche eingefärbt nach Schwierigkeit oder Hangneigung, Uhrzeiten oben,
+// Tagesgrenzen bei Mehrtagestouren, Hütten/Gipfel als Symbole.
+import { SAC_INFO, FERRATA_COLOR, GLACIER_COLOR, fmtInt, fmt1, fmtTime } from './util.js';
 import { gradeAt } from './analysis.js';
 import { POI_ICON } from './map.js';
+
+export const SLOPE_PROFILE = [
+  { min: 0, color: '#c9d3c0', label: 'unter 25°' },
+  { min: 25, color: '#9ccc65', label: '25–30°' },
+  { min: 30, color: '#f2cf1d', label: '30–35°' },
+  { min: 35, color: '#ff8c00', label: '35–40°' },
+  { min: 40, color: '#e12828', label: '40–45°' },
+  { min: 45, color: '#8c28aa', label: 'über 45°' },
+];
+export function slopeColor(deg) {
+  let c = SLOPE_PROFILE[0].color;
+  for (const k of SLOPE_PROFILE) if ((deg ?? 0) >= k.min) c = k.color;
+  return c;
+}
 
 export class Profile {
   constructor(canvas, tooltip, { onHover }) {
@@ -9,20 +24,22 @@ export class Profile {
     this.tip = tooltip;
     this.onHover = onHover;
     this.track = null;
-    this.start = null;
+    this.stages = [];
     this.pois = [];
+    this.mode = 'sac';
     this.hoverIdx = null;
     new ResizeObserver(() => this.draw()).observe(canvas.parentElement);
     canvas.addEventListener('mousemove', (e) => this.move(e));
     canvas.addEventListener('mouseleave', () => { this.hoverIdx = null; this.tip.hidden = true; this.draw(); this.onHover?.(null); });
   }
 
-  set(track, startDate, pois) {
+  set(track, stages, pois) {
     this.track = track;
-    this.start = startDate;
+    this.stages = stages || [];
     this.pois = pois || [];
     this.draw();
   }
+  setMode(mode) { this.mode = mode; this.draw(); }
 
   layout() {
     const r = this.cv.parentElement.getBoundingClientRect();
@@ -34,10 +51,18 @@ export class Profile {
   move(e) {
     if (!this.track) return;
     const L = this.layout();
-    const x = e.offsetX;
-    const d = ((x - L.l) / (L.w - L.l - L.rgt)) * this.track.dist;
+    const d = ((e.offsetX - L.l) / (L.w - L.l - L.rgt)) * this.track.dist;
     const i = Math.max(0, Math.min(this.track.n - 1, Math.round(d / (this.track.dist / (this.track.n - 1)))));
     this.showIndex(i, true);
+  }
+
+  colorAt(i) {
+    const T = this.track;
+    if (this.mode === 'slope') return slopeColor(T.slope[i]);
+    if (T.gl?.[i]) return GLACIER_COLOR;
+    if (T.line[i]) return '#9e9e9e';
+    if (T.fer[i]) return FERRATA_COLOR;
+    return SAC_INFO[T.sac[i]].color;
   }
 
   showIndex(i, fromProfile = false) {
@@ -46,10 +71,13 @@ export class Profile {
     this.hoverIdx = i;
     this.draw();
     const L = this.layout();
-    const t = new Date(this.start.getTime() + T.clock[i] * 3600000);
-    const sac = T.line[i] ? 'Luftlinie (ohne Weg)' : T.fer[i] ? 'Klettersteig' : SAC_INFO[T.sac[i]].label;
+    const t = T.time ? new Date(T.time[i]) : null;
+    const what = T.gl?.[i] ? `Gletscher${T.glName[i] ? ` (${T.glName[i]})` : ''}`
+      : T.line[i] ? 'Luftlinie (ohne Weg)' : T.fer[i] ? `Klettersteig${T.wn[i] ? ` ${T.wn[i]}` : ''}` : SAC_INFO[T.sac[i]].label;
+    const day = this.stages.length > 1 ? `Tag ${T.stage[i] + 1} · ` : '';
     this.tip.innerHTML = `<b>${fmt1(T.d[i] / 1000)} km</b> · ${fmtInt(T.ele[i])} m<br>`
-      + `ca. ${fmtTime(t)} Uhr · Steigung ${fmtInt(gradeAt(T, i))} %<br><span class="muted">${sac}</span>`;
+      + `${day}ca. ${fmtTime(t)} Uhr · Steigung ${fmtInt(gradeAt(T, i))} %<br>`
+      + `<span class="muted">${what}${T.slope[i] != null ? ` · Gelände ${fmtInt(T.slope[i])}°` : ''}</span>`;
     this.tip.hidden = false;
     const x = this.xOf(T.d[i], L);
     const tw = this.tip.offsetWidth;
@@ -67,7 +95,8 @@ export class Profile {
     this.cv.style.height = `${L.h}px`;
     const c = this.cv.getContext('2d');
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, L.w, L.h);
+    c.fillStyle = '#fffdf8';
+    c.fillRect(0, 0, L.w, L.h);
     c.font = '11px system-ui, sans-serif';
     const T = this.track;
     if (!T) {
@@ -96,25 +125,27 @@ export class Profile {
     for (let d = 0; d <= T.dist + 1; d += stepD) c.fillText(`${fmt1(d / 1000)} km`, x(d), L.h - 7);
 
     // Uhrzeiten (volle Stunden) oben
-    if (this.start) {
+    if (T.time) {
       c.fillStyle = '#8a6d3b';
-      const t0 = this.start.getTime();
-      const first = Math.ceil(t0 / 3600000) * 3600000;
-      let i = 0;
-      for (let t = first; t <= t0 + T.clock[T.n - 1] * 3600000; t += 3600000) {
-        const hours = (t - t0) / 3600000;
-        while (i < T.n - 1 && T.clock[i] < hours) i++;
+      let lastX = -100;
+      let lastHour = Math.floor(T.time[0] / 3600000);
+      for (let i = 1; i < T.n; i++) {
+        const hr = Math.floor(T.time[i] / 3600000);
+        if (hr === lastHour) continue;
+        lastHour = hr;
+        if (T.stage && i > 0 && T.stage[i] !== T.stage[i - 1]) continue;
         const xx = x(T.d[i]);
-        c.fillText(`${new Date(t).getHours()} Uhr`, xx, 12);
-        c.strokeStyle = 'rgba(138,109,59,0.25)';
+        if (xx - lastX < 34) continue;
+        lastX = xx;
+        c.fillText(`${new Date(hr * 3600000).getHours()} Uhr`, xx, 12);
+        c.strokeStyle = 'rgba(138,109,59,0.22)';
         c.beginPath(); c.moveTo(xx + 0.5, 16); c.lineTo(xx + 0.5, L.t + plotH); c.stroke();
       }
     }
 
-    // Fläche nach Schwierigkeit gefärbt
+    // Fläche nach Schwierigkeit bzw. Hangneigung
     for (let i = 1; i < T.n; i++) {
-      const col = T.line[i] ? '#9e9e9e' : T.fer[i] ? FERRATA_COLOR : SAC_INFO[T.sac[i]].color;
-      c.fillStyle = col + 'aa';
+      c.fillStyle = `${this.colorAt(i)}b0`;
       c.beginPath();
       c.moveTo(x(T.d[i - 1]), y(lo));
       c.lineTo(x(T.d[i - 1]), y(T.ele[i - 1]));
@@ -128,16 +159,29 @@ export class Profile {
     for (let i = 0; i < T.n; i++) (i ? c.lineTo : c.moveTo).call(c, x(T.d[i]), y(T.ele[i]));
     c.stroke();
 
+    // Tagesgrenzen
+    if (this.stages.length > 1) {
+      c.font = 'bold 11px system-ui, sans-serif';
+      for (const st of this.stages) {
+        const xx = x(T.d[st.i0]);
+        if (st.index > 0) {
+          c.strokeStyle = '#4b3f8f'; c.lineWidth = 2; c.setLineDash([5, 4]);
+          c.beginPath(); c.moveTo(xx, L.t - 6); c.lineTo(xx, L.t + plotH); c.stroke();
+          c.setLineDash([]);
+        }
+        c.fillStyle = '#4b3f8f'; c.textAlign = 'left';
+        c.fillText(`Tag ${st.index + 1}`, xx + 4, L.t + 10);
+      }
+      c.textAlign = 'center';
+    }
+
     // Gipfel, Hütten usw.
     c.font = '14px "Noto Color Emoji", system-ui, sans-serif';
     c.textAlign = 'center';
     for (const p of this.pois) {
       if (p.index == null) continue;
-      const xx = x(T.d[p.index]);
-      const yy = y(T.ele[p.index]);
-      c.fillText(POI_ICON[p.kind] || '•', xx, yy - 6);
+      c.fillText(POI_ICON[p.kind] || '•', x(T.d[p.index]), y(T.ele[p.index]) - 6);
     }
-    // höchster Punkt
     c.font = 'bold 11px system-ui, sans-serif';
     c.fillStyle = '#1f2a44';
     c.fillText(`▲ ${fmtInt(T.maxEle)} m`, Math.min(L.w - 40, Math.max(L.l + 30, x(T.d[T.maxIdx]))), Math.max(L.t + 10, y(T.maxEle) - 22));

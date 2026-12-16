@@ -8,6 +8,7 @@ import { createTileHandler } from './tiles.js';
 import * as services from './services.js';
 import * as storage from './storage.js';
 import * as garmin from './garmin.js';
+import { initAvalanche, avalancheReport } from './avalanche.js';
 import { APP_VERSION } from './util.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -77,6 +78,7 @@ function registerIpc(win) {
   handle('weather:climate', services.climate);
   handle('pois:query', services.pois);
   handle('geo:search', services.geocode);
+  handle('avalanche:get', avalancheReport);
 
   handle('tours:list', () => storage.listTours());
   handle('tours:load', ({ id }) => storage.loadTour(id));
@@ -86,6 +88,22 @@ function registerIpc(win) {
   handle('gear:save', (g) => storage.saveGear(g));
   handle('settings:load', () => storage.loadSettings());
   handle('settings:save', (s) => storage.saveSettings(s));
+  handle('activities:load', () => storage.loadActivities());
+  handle('activities:save', (a) => storage.saveActivities(a));
+  handle('activities:device', (a) => garmin.deviceActivities(a));
+  handle('activities:files', async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Aufzeichnungen auswählen (FIT oder GPX)',
+      filters: [{ name: 'Garmin-Aufzeichnungen', extensions: ['fit', 'FIT', 'gpx', 'GPX'] }],
+      properties: ['openFile', 'multiSelections'],
+    });
+    if (res.canceled) return { canceled: true, files: [] };
+    const files = [];
+    for (const p of res.filePaths.slice(0, 60)) {
+      try { files.push(await garmin.readTrackFile(p)); } catch (e) { files.push({ file: basename(p), error: e.message }); }
+    }
+    return { files };
+  });
 
   handle('export:fit', (course) => garmin.buildFitCourse(course));
   handle('garmin:detect', () => garmin.detectGarmin());
@@ -103,13 +121,12 @@ function registerIpc(win) {
   });
   handle('file:openGpx', async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'GPX-Datei öffnen',
-      filters: [{ name: 'GPX-Tracks', extensions: ['gpx', 'GPX'] }],
+      title: 'Track öffnen (GPX oder FIT)',
+      filters: [{ name: 'GPX- oder FIT-Dateien', extensions: ['gpx', 'GPX', 'fit', 'FIT'] }],
       properties: ['openFile'],
     });
     if (res.canceled || !res.filePaths[0]) return { canceled: true };
-    const p = res.filePaths[0];
-    return { name: basename(p).replace(/\.gpx$/i, ''), text: await readFile(p, 'utf8') };
+    return garmin.readTrackFile(res.filePaths[0]);
   });
   handle('print:pdf', async ({ html, defaultName }) => {
     const res = await dialog.showSaveDialog(win, {
@@ -170,6 +187,7 @@ async function createWindow() {
 app.whenReady().then(async () => {
   const cache = cacheRoot();
   services.initServices(cache);
+  initAvalanche(cache);
   await storage.initStorage(join(app.getPath('userData'), 'daten'));
   const tileHandler = createTileHandler(cache);
 

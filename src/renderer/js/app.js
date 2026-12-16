@@ -1,24 +1,29 @@
 // Wanderplaner – Hauptsteuerung der Oberfläche
 import { call } from './api.js';
 import {
-  h, put, toast, debounce, uid, fmtKm, fmtM, fmtInt, fmtDur, fmtTime, fmtDate, localIsoDate, addDays,
-  startDateTime, SAC_INFO, FERRATA_COLOR, asciiName, esc,
+  h, put, toast, debounce, uid, fmtKm, fmtM, fmtInt, fmt1, fmt2, fmtDur, fmtTime, fmtDate, localIsoDate, addDays,
+  SAC_INFO, FERRATA_COLOR, GLACIER_COLOR, asciiName, esc,
 } from './util.js';
 import { MapView, BASES } from './map.js';
-import { Profile } from './profile.js';
-import { analyse, nearestIndex } from './analysis.js';
-import { weatherPoints, loadWeather, renderWeather, loadBestDays, renderBestDays, wmoText, wmoIcon } from './weather.js';
-import { loadPois, waterGap, poiPopup, KIND_NAME } from './pois.js';
-import { DEFAULT_GEAR, buildContext, evaluate, waterPlan, renderGear, inventoryEditor } from './gear.js';
-import { coursePoints, buildGpx, buildFit, parseGpx } from './export.js';
+import { Profile, SLOPE_PROFILE } from './profile.js';
+import { analyse, nearestIndex, markGlaciers, specialSections, steepRuns } from './analysis.js';
+import { applySchedule, stageSun, stays as stayList, STAYS } from './stages.js';
+import { weatherPoints, loadWeather, renderWeather, loadBestDays, renderBestDays } from './weather.js';
+import { loadPois, waterGap, poiPopup } from './pois.js';
+import { DEFAULT_GEAR, GEAR_VERSION, migrateGear, buildContext, evaluate, waterPlan, renderGear, inventoryEditor, packWeightKg } from './gear.js';
+import { foodPlan, renderFood } from './food.js';
+import { coursePoints, buildGpx, buildFit, parseGpx, fullRange, stageRange } from './export.js';
+import { loadAvalanche, renderAvalanche, relevantLevel, LEVELS } from './avalanche.js';
+import { tempoDialog, toastApplied } from './calib.js';
+import { SLOPE_CLASSES } from './dem.js';
 
 const $ = (id) => document.getElementById(id);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 const DEFAULT_SETTINGS = {
-  base: 'otm', hiking: true, hillshade: false, terrain3d: false, center: [11.05, 47.45], zoom: 10,
+  base: 'otm', hiking: true, hillshade: false, terrain3d: false, slope: false, center: [11.05, 47.45], zoom: 10,
   tempo: 1, pausePerHour: 10, sacLimit: 3, ferrata: -1, startTime: '08:00', newMode: 'route',
-  person: '', phone: '', contact: '',
+  person: '', phone: '', contact: '', bodyKg: 75, gearVersion: 0, tempoLearned: false,
 };
 
 const S = {
@@ -26,11 +31,14 @@ const S = {
   gear: [],
   tour: null,
   track: null,
+  stages: [],
   pois: [],
+  glaciers: [],
+  sections: [],
   poisState: 'none', // none | loading | ok | error
-  glacier: false,
   wx: null,
   best: null,
+  avalanche: null,
   history: [],
   gen: 0,
   devices: null,
@@ -48,20 +56,21 @@ function busy(text) {
 }
 const field = (label, input) => h('label.field', h('span', label), input);
 const saveSettings = debounce(() => call('settings:save', S.settings).catch(() => {}), 500);
+const multi = () => S.stages.length > 1;
+const month = () => Number(S.tour.date.slice(5, 7));
 
 function newTour() {
   return {
-    id: uid(), name: 'Neue Tour', date: addDays(localIsoDate(), 1), startTime: S.settings.startTime,
+    id: uid(), name: 'Neue Tour', date: addDays(localIsoDate(), 1), startTime: S.settings.startTime, stageTimes: {},
     points: [], legs: [], tempo: S.settings.tempo, pausePerHour: S.settings.pausePerHour,
     sacLimit: S.settings.sacLimit, ferrata: S.settings.ferrata, overnight: false, notes: '',
     gear: { selected: {} }, created: Date.now(),
   };
 }
-const startOf = () => startDateTime(S.tour.date, S.tour.startTime);
 
 function tourSummary() {
   const t = S.track;
-  return t ? { dist: t.dist, up: t.up, down: t.down, hours: t.totalHours, maxEle: t.maxEle } : null;
+  return t ? { dist: t.dist, up: t.up, down: t.down, hours: t.totalHours, maxEle: t.maxEle, days: S.stages.length } : null;
 }
 
 async function saveNow() {
@@ -82,24 +91,24 @@ function pushHistory() {
 }
 function newLeg(mode) { return { mode, coords: null, segs: null, dirty: true }; }
 
-function addPoint(ll) {
+function addPoint(ll, props = {}) {
   pushHistory();
   const T = S.tour;
-  T.points.push({ id: uid(), lat: ll.lat, lon: ll.lng });
+  T.points.push({ id: uid(), lat: ll.lat, lon: ll.lng, ...props });
   if (T.points.length > 1) T.legs.push(newLeg(S.settings.newMode));
   recompute();
 }
 
-function insertPoint(ll) {
+function insertPoint(ll, props = {}) {
   const T = S.tour;
-  if (!S.track) return addPoint(ll);
+  if (!S.track) return addPoint(ll, props);
   const near = nearestIndex(S.track, ll.lat, ll.lng);
   const legIdx = S.track.leg[near.index];
   const leg = T.legs[legIdx];
-  if (!leg) return addPoint(ll);
+  if (!leg) return addPoint(ll, props);
   if (leg.mode === 'track') { toast('Ein importierter Track kann nicht geteilt werden. Neue Punkte bitte am Ende anhängen.'); return; }
   pushHistory();
-  T.points.splice(legIdx + 1, 0, { id: uid(), lat: ll.lat, lon: ll.lng });
+  T.points.splice(legIdx + 1, 0, { id: uid(), lat: ll.lat, lon: ll.lng, ...props });
   T.legs.splice(legIdx, 1, newLeg(leg.mode), newLeg(leg.mode));
   recompute();
 }
@@ -133,6 +142,30 @@ function setLegMode(legIdx, mode) {
   leg.mode = mode;
   leg.dirty = true;
   recompute();
+}
+
+function setStay(i, stay) {
+  pushHistory();
+  const p = S.tour.points[i];
+  if (stay) { p.overnight = true; p.stay = stay; } else { delete p.overnight; delete p.stay; }
+  map.closePopup();
+  recompute({ noRoute: true });
+}
+
+// Übernachtung an einer Hütte: Punkt dort einfügen (oder vorhandenen Punkt markieren)
+function stayAtPoi(p) {
+  map.closePopup();
+  const T = S.tour;
+  const stay = p.tags.tourism === 'alpine_hut' ? 'huette' : p.tags.tourism === 'wilderness_hut' ? 'winterraum' : 'biwak';
+  const existing = T.points.findIndex((q, k) => k > 0 && k < T.points.length - 1
+    && Math.hypot((q.lat - p.lat) * 111320, (q.lon - p.lon) * 75000) < 120);
+  if (existing > 0) {
+    T.points[existing].name ||= p.name;
+    setStay(existing, stay);
+    return;
+  }
+  insertPoint({ lat: p.lat, lng: p.lon }, { name: p.name, overnight: true, stay });
+  toast(`Übernachtung in „${p.name}“ eingeplant – die Tour ist jetzt in Etappen aufgeteilt.`, 'ok', 6000);
 }
 
 function straight(a, b) {
@@ -180,6 +213,13 @@ function clearAll() {
 }
 
 // ------------------------------------------------------------------ Berechnung
+function applyStages() {
+  if (!S.track) { S.stages = []; return; }
+  S.stages = applySchedule(S.track, S.tour);
+  if (S.glaciers.length) markGlaciers(S.track, S.glaciers);
+  S.sections = specialSections(S.track);
+}
+
 async function recompute(opts = {}) {
   const gen = ++S.gen;
   const T = S.tour;
@@ -225,13 +265,13 @@ async function recompute(opts = {}) {
   } finally { done(); }
   if (gen !== S.gen) return;
 
+  applyStages();
   map.setTrack(S.track);
   reindexPois();
   renderAll();
   if (opts.fit && S.track) map.fitBbox(S.track.bbox);
   else if (opts.fit && T.points.length === 1) map.flyTo(T.points[0].lon, T.points[0].lat, 13);
   if (!opts.noSave) saveSoon();
-  if (opts.keepExtras) return;
   S.wx = S.track ? { loading: true } : null;
   scheduleExtras();
 }
@@ -241,48 +281,61 @@ function shortErr(msg) {
   if (/watchdog|killed/i.test(msg)) return 'kein passender Wanderweg gefunden – Ziel evtl. schwer erreichbar oder schwieriger als eingestellt. Tipp: Zwischenpunkt auf einen Weg setzen oder unter „Tempo, Pausen & Wegwahl“ schwierigere Wege erlauben';
   if (/minutely.*limit/i.test(msg)) return 'zu viele Anfragen in kurzer Zeit – in einer Minute nochmal versuchen';
   if (/(daily|hourly).*limit/i.test(msg)) return 'Tageslimit des Dienstes erreicht – morgen wieder verfügbar';
-  if (/timeout|busy|aborted/i.test(msg)) return 'Routing-Server antwortet nicht – später nochmal versuchen';
+  if (/timeout|busy|aborted/i.test(msg)) return 'Dienst antwortet nicht – später nochmal versuchen';
   if (/net::|fetch|ENOTFOUND|ECONN/i.test(msg)) return 'keine Internetverbindung';
   return msg.slice(0, 80);
 }
 
-// Nur Zeiten neu berechnen (Tempo/Pausen geändert) – ohne neues Routing
+// Nur Zeiten neu berechnen (Tempo, Pausen, Startzeiten) – ohne neues Routing
 async function retime() {
   const T = S.tour;
   if (!T.legs.length) { renderAll(); return; }
   S.track = await analyse(T.legs, { tempo: T.tempo, pausePerHour: T.pausePerHour });
+  applyStages();
   map.setTrack(S.track);
   reindexPois();
   renderAll();
   saveSoon();
+  S.wx = { loading: true };
+  scheduleWeather();
+}
+function reschedule() {
+  if (!S.track) { renderAll(); return; }
+  applyStages();
+  renderAll();
+  saveSoon();
+  S.wx = { loading: true };
   scheduleWeather();
 }
 
 function reindexPois() {
   if (!S.track) { S.pois = []; map.setPois([]); return; }
-  S.pois = S.pois.map((p) => ({ ...p, ...(() => { const n = nearestIndex(S.track, p.lat, p.lon); return { index: n.index, off: n.dist }; })() }))
+  S.pois = S.pois.map((p) => { const n = nearestIndex(S.track, p.lat, p.lon); return { ...p, index: n.index, off: n.dist }; })
     .filter((p) => p.off < 300);
 }
 
 const scheduleExtras = debounce(async () => {
   await refreshPois();
   await refreshWeather();
+  refreshAvalanche();
   refreshBest();
 }, 500);
-const scheduleWeather = debounce(() => { refreshWeather(); }, 400);
+const scheduleWeather = debounce(() => { refreshWeather(); refreshBest(); refreshAvalanche(); }, 400);
 
 async function refreshPois() {
   const gen = S.gen;
-  if (!S.track) { S.pois = []; S.poisState = 'none'; map.setPois([]); return; }
+  if (!S.track) { S.pois = []; S.glaciers = []; S.poisState = 'none'; map.setPois([]); return; }
   S.poisState = 'loading';
-  const done = busy('Hütten, Gipfel und Wasserstellen werden gesucht …');
+  const done = busy('Hütten, Gipfel, Wasserstellen und Gletscher werden gesucht …');
   try {
     const r = await loadPois(S.track);
     if (gen !== S.gen) return;
     S.pois = r.list;
-    S.glacier = r.glacier;
+    S.glaciers = r.glaciers || [];
+    markGlaciers(S.track, S.glaciers);
+    S.sections = specialSections(S.track);
+    map.setTrack(S.track);
     S.poisState = 'ok';
-    // Tourname automatisch aus dem Gipfel, solange noch "Neue Tour"
     if (S.tour.name === 'Neue Tour') {
       const peak = S.pois.filter((p) => p.kind === 'peak' && p.tags.name)
         .sort((a, b) => Math.abs(a.index - S.track.maxIdx) - Math.abs(b.index - S.track.maxIdx))[0];
@@ -310,8 +363,8 @@ async function refreshWeather() {
   renderWeatherTab();
   const done = busy('Wetter wird geladen …');
   try {
-    const pts = weatherPoints(S.track, startOf(), S.pois);
-    const wx = await loadWeather(S.tour.date, startOf(), S.track, pts);
+    const pts = weatherPoints(S.track, S.stages, S.pois);
+    const wx = await loadWeather(S.stages, pts);
     if (gen !== S.gen) return;
     S.wx = wx;
   } catch (e) {
@@ -327,7 +380,8 @@ async function refreshBest() {
   S.best = { loading: true };
   renderWeatherTab();
   try {
-    const days = await loadBestDays(S.track, S.tour.startTime, S.track.totalHours);
+    const maxH = Math.max(...S.stages.map((s) => s.totalHours));
+    const days = await loadBestDays(S.track, S.tour.startTime, maxH, S.stages.length);
     if (gen !== S.gen) return;
     S.best = days;
   } catch (e) {
@@ -337,38 +391,40 @@ async function refreshBest() {
   renderWeatherTab();
 }
 
-// ------------------------------------------------------------------ Sonne & Hinweise
-function sunInfo() {
-  const tr = S.track;
-  if (!tr || !window.SunCalc) return null;
-  const start = startOf();
-  const times = SunCalc.getTimes(new Date(`${S.tour.date}T12:00:00`), tr.lat[0], tr.lon[0]);
-  if (Number.isNaN(times.sunset?.getTime())) return null;
-  const end = new Date(start.getTime() + tr.totalHours * 3600000);
-  const margin = 30 * 60000;
-  return {
-    sunrise: times.sunrise, sunset: times.sunset, dusk: times.dusk, end,
-    bufferMin: (times.sunset - end) / 60000,
-    latestStart: new Date(times.sunset.getTime() - margin - tr.totalHours * 3600000),
-    turnaround: new Date(times.sunset.getTime() - margin - (tr.totalHours - tr.clock[tr.maxIdx]) * 3600000),
-    topTime: new Date(start.getTime() + tr.clock[tr.maxIdx] * 3600000),
-    startBeforeSunrise: start < times.sunrise,
-  };
+async function refreshAvalanche() {
+  const gen = S.gen;
+  if (!S.track) { S.avalanche = null; return; }
+  const m = month();
+  if (m >= 7 && m <= 9) { S.avalanche = { status: 'none', summer: true }; return; }
+  S.avalanche = { loading: true };
+  try {
+    const av = await loadAvalanche(S.track, S.tour.date);
+    if (gen !== S.gen) return;
+    S.avalanche = av;
+  } catch (e) {
+    if (gen !== S.gen) return;
+    S.avalanche = { error: shortErr(e.message) };
+  }
+  renderAll();
 }
 
-function warnings(sun) {
+// ------------------------------------------------------------------ Hinweise
+function warnings() {
   const W = [];
   const tr = S.track;
   const add = (kind, text) => W.push({ kind, text });
-  if (sun) {
-    if (sun.bufferMin < 0) add('bad', `Ankunft (${fmtTime(sun.end)}) erst nach Sonnenuntergang (${fmtTime(sun.sunset)})! Spätestens um ${fmtTime(sun.latestStart)} starten.`);
-    else if (sun.bufferMin < 45) add('warn', `Knapp: nur ${fmtInt(sun.bufferMin)} min bis Sonnenuntergang. Stirnlampe mitnehmen.`);
-    if (sun.startBeforeSunrise) add('info', `Start vor Sonnenaufgang (${fmtTime(sun.sunrise)}) – Stirnlampe nötig.`);
-  }
+  S.stages.forEach((st) => {
+    const sun = stageSun(tr, st);
+    if (!sun) return;
+    const pre = multi() ? `Tag ${st.index + 1}: ` : '';
+    if (sun.bufferMin < 0) add('bad', `${pre}Ankunft (${fmtTime(sun.end)}) erst nach Sonnenuntergang (${fmtTime(sun.sunset)})! Spätestens um ${fmtTime(sun.latestStart)} starten.`);
+    else if (sun.bufferMin < 45) add('warn', `${pre}Knapp: nur ${fmtInt(sun.bufferMin)} min bis Sonnenuntergang. Stirnlampe mitnehmen.`);
+    if (sun.startBeforeSunrise) add('info', `${pre}Start vor Sonnenaufgang (${fmtTime(sun.sunrise)}) – Stirnlampe nötig.`);
+  });
   const wx = S.wx;
   if (wx?.mode === 'forecast') {
     const a = wx.agg;
-    const from = a.thunderFrom ? ` ab ca. ${Number(a.thunderFrom.slice(11, 13))} Uhr` : '';
+    const from = a.thunderFrom ? ` ab ca. ${Number(a.thunderFrom.slice(11, 13))} Uhr${multi() ? ` (${fmtDate(a.thunderFrom.slice(0, 10))})` : ''}` : '';
     if (a.thunder === 2) add('bad', `⚡ Gewitterrisiko${from}. Früher starten, vorher wieder in sicherem Gelände sein – oder Tour verschieben.`);
     else if (a.thunder === 1) add('warn', `⚡ Gewitter nicht ausgeschlossen${from}. Wetter beobachten.`);
     if (a.maxGust >= 60) add('bad', `💨 Sturmböen bis ${fmtInt(a.maxGust)} km/h – auf Graten gefährlich.`);
@@ -378,15 +434,74 @@ function warnings(sun) {
     if (a.minFeels <= -10) add('warn', `🥶 Gefühlt bis ${fmtInt(a.minFeels)} °C.`);
     if (a.maxTemp >= 28) add('warn', `🥵 Hitze bis ${fmtInt(a.maxTemp)} °C – früh starten, viel trinken.`);
   }
-  if (S.glacier) add('bad', '🧊 Die Route führt über oder dicht an einen Gletscher – das ist eine Hochtour (Seil, Steigeisen, Erfahrung).');
-  if (tr.ferrataDist > 0) add('warn', `🧗 ${fmtInt(tr.ferrataDist)} m Klettersteig auf der Route – Ausrüstung und Erfahrung nötig.`);
+  const rel = relevantLevel(S.avalanche, tr);
+  if (rel) {
+    const kind = rel.level >= 3 ? 'bad' : rel.level === 2 ? 'warn' : 'info';
+    const steep = tr.steep30 > 0 ? ` Die Route führt über ${fmtInt(tr.steep30)} m Gelände steiler als 30°.` : '';
+    add(kind, `🏔️ Lawinengefahr Stufe ${rel.level} (${LEVELS[rel.level].name})${S.avalanche.status === 'current' ? ' laut aktuellem Bericht' : ''}.${steep} Details im Reiter „Wetter“.`);
+  }
+  const g = S.sections.filter((s) => s.kind === 'glacier');
+  if (g.length) add('bad', `🧊 ${fmtKm(g.reduce((a, s) => a + s.len, 0))} über Gletscher – Hochtour! Siehe „Besondere Abschnitte“.`);
+  else if (S.glaciers.length) add('warn', '🧊 Die Route führt dicht an einem Gletscher vorbei.');
+  if (tr.ferrataDist > 0) add('warn', `🧗 ${fmtInt(tr.ferrataDist)} m Klettersteig – siehe „Besondere Abschnitte“.`);
   if (tr.sacMax >= 4) add('warn', `⚠️ Abschnitte ${SAC_INFO[tr.sacMax].short} (${fmtKm(tr.sacDist.slice(4).reduce((s, v) => s + v, 0))}): weglos/ausgesetzt, Hände nötig.`);
   else if (tr.sacMax === 3) add('info', `T3-Abschnitte (${fmtKm(tr.sacDist[3])}): Trittsicherheit und Schwindelfreiheit nötig.`);
   if (tr.lineDist > 0) add('info', `${fmtKm(tr.lineDist)} als Luftlinie ohne Weg – Strecke und Zeit sind dort nur grob.`);
   if (S.tour.legs.some((l) => l.fallback)) add('warn', 'Für mindestens einen Abschnitt wurde kein Weg gefunden (gestrichelt). Punkt näher an einen Weg setzen.');
-  if (tr.totalHours > 10) add('warn', `Sehr lange Tour (${fmtDur(tr.totalHours)}). Übernachtung oder Abkürzung einplanen?`);
+  const longest = Math.max(...S.stages.map((s) => s.totalHours));
+  if (longest > 10) add('warn', `Sehr lange ${multi() ? 'Etappe' : 'Tour'} (${fmtDur(longest)}). Übernachtung einplanen? Auf eine Hütte klicken → „Hier übernachten“.`);
   if (!tr.demOk) add('info', 'Keine Geländedaten geladen – Höhen stammen nur aus dem Routing.');
   return W;
+}
+
+// Erklärungen zu Gletschern, Klettersteigen, Alpinwegen und Steilgelände
+function sectionInfo(s) {
+  const m = month();
+  const where = `km ${fmt1(S.track.d[s.i0] / 1000)}–${fmt1(S.track.d[s.i1] / 1000)} · ${fmtInt(s.len)} m · ${fmtInt(s.eleMin)}–${fmtInt(s.eleMax)} m`;
+  if (s.kind === 'glacier') {
+    return {
+      title: `🧊 Gletscher${s.name ? ` „${s.name}“` : ''}`, where,
+      tips: [
+        'Spaltengefahr: nur in Seilschaft (mind. 2–3 Personen) mit Kenntnis der Spaltenbergung – sonst mit Bergführer.',
+        m >= 8 && m <= 9 ? 'Spätsommer: oft aper (Blankeis) – Steigeisen nötig, Spalten meist sichtbar, aber breiter.'
+          : 'Bei Schnee auf dem Gletscher (Frühsommer, nach Neuschnee) liegen Spalten verborgen – Schneebrücken tragen frühmorgens am besten.',
+        'Früh starten: Nachmittags weicht der Schnee auf und Gletscherbäche schwellen an.',
+        'Ausrüstung: Gurt, Seil, Steigeisen, Pickel, Helm, Gletscherbrille, Spaltenbergungsmaterial.',
+      ],
+    };
+  }
+  if (s.kind === 'ferrata') {
+    const hard = s.grade && 'CDEF'.includes(s.grade);
+    return {
+      title: `🧗 Klettersteig${s.name ? ` „${s.name}“` : ''}${s.grade ? ` – Schwierigkeit ${s.grade}` : ''}`, where: `${where} · ↗ ${fmtInt(s.up)} Hm`,
+      tips: [
+        'Klettersteigset mit Falldämpfer (EN 958), Gurt, Helm, Handschuhe.',
+        'Bei Gewittergefahr nicht einsteigen – die Stahlseile ziehen Blitze an.',
+        'Vorher prüfen: Sperrungen, Steinschlag, Gehrichtung, Notausstiege.',
+        hard ? 'Ab Schwierigkeit C braucht es Armkraft und Klettersteig-Erfahrung.' : 'Schwierigkeit laut OpenStreetMap – im Führer bzw. Topo gegenprüfen.',
+      ],
+    };
+  }
+  if (s.kind === 'alpine') {
+    return {
+      title: `⚠️ Alpinweg ${SAC_INFO[s.sac]?.short || ''}${s.name ? ` „${s.name}“` : ''}`, where,
+      tips: ['Weglos oder schwach markiert, ausgesetzte Stellen, Hände zum Gleichgewicht.',
+        'Trittsicherheit, Schwindelfreiheit und gute Orientierung nötig; Helm empfehlenswert.',
+        'Bei Nässe, Schnee oder Nebel deutlich schwieriger – Umkehrpunkt festlegen.'],
+    };
+  }
+  return {
+    title: `🏔️ Gelände über 30° (bis ${fmtInt(s.max)}°)`,
+    where: `${s.runs.length} ${s.runs.length === 1 ? 'Stelle' : 'Stellen'}, zusammen ${fmtInt(s.len)} m: `
+      + s.runs.map((r) => `km ${fmt1(S.track.d[r.i0] / 1000)}–${fmt1(S.track.d[r.i1] / 1000)}`).join(', '),
+    tips: ['Bei Schnee ist Gelände ab 30° lawinenrelevant – auch der Hang über und unter dir.',
+      'Einzeln und mit Abstand queren, Lagebericht beachten, Notfallausrüstung (LVS, Sonde, Schaufel).'],
+  };
+}
+
+function snowSeason() {
+  const m = month();
+  return m >= 11 || m <= 5 || (S.wx?.mode === 'forecast' && S.wx.agg.maxSnow > 0.03);
 }
 
 // ------------------------------------------------------------------ Darstellung
@@ -395,28 +510,48 @@ function renderAll() {
   renderWeatherTab();
   renderGearTab();
   renderExport();
-  profile.set(S.track, S.tour ? startOf() : null, S.pois);
+  profile.set(S.track, S.stages, S.pois);
 }
 
 function schedule() {
   const tr = S.track;
-  const start = startOf();
   const rows = [];
-  const at = (i) => new Date(start.getTime() + tr.clock[i] * 3600000);
+  const startIdx = new Set(S.stages.map((s) => s.i0));
   rows.push({ i: 0, icon: '🟢', name: S.tour.points[0]?.name || 'Start' });
   for (const p of S.pois) {
     if (['bus', 'train', 'lift', 'spring'].includes(p.kind)) continue;
     rows.push({ i: p.index, icon: { peak: '⛰️', saddle: '⛰', hut: '🏠', shelter: '🛖', water: '🚰', food: '🍽️' }[p.kind] || '•', name: p.name, ele: Number(p.tags.ele) || null });
   }
+  let nightNo = 0;
   S.tour.points.forEach((p, k) => {
-    if (!p.name || k === 0 || k === S.tour.points.length - 1) return;
-    rows.push({ i: nearestIndex(tr, p.lat, p.lon).index, icon: '📍', name: p.name });
+    if (k === 0 || k === S.tour.points.length - 1) return;
+    if (p.overnight) {
+      const st = S.stages[nightNo++];
+      rows.push({ i: st ? st.i1 : nearestIndex(tr, p.lat, p.lon).index, icon: '🛏️', name: p.name || 'Übernachtung', night: true });
+    } else if (p.name) {
+      rows.push({ i: nearestIndex(tr, p.lat, p.lon).index, icon: '📍', name: p.name });
+    }
   });
+  for (const s of S.sections) rows.push({ i: s.i0, icon: s.kind === 'glacier' ? '🧊' : s.kind === 'ferrata' ? '🧗' : '⚠️', name: `Beginn ${sectionInfo(s).title.replace(/^\S+\s/, '')}` });
   const topNearEnds = tr.d[tr.maxIdx] < 200 || tr.dist - tr.d[tr.maxIdx] < 200;
   if (!topNearEnds && !rows.some((r) => r.icon === '⛰️' && Math.abs(tr.d[r.i] - tr.d[tr.maxIdx]) < 300)) rows.push({ i: tr.maxIdx, icon: '▲', name: 'Höchster Punkt' });
   rows.push({ i: tr.n - 1, icon: '🔴', name: S.tour.points[S.tour.points.length - 1]?.name || 'Ziel' });
   rows.sort((a, b) => a.i - b.i);
-  return rows.map((r) => ({ ...r, d: tr.d[r.i], eleR: r.ele ?? tr.ele[r.i], time: at(r.i) }));
+  // Bei Mehrtagestouren: Tagesüberschriften und Start des neuen Tages
+  const out = [];
+  let lastStage = -1;
+  for (const r of rows) {
+    let s = tr.stage[r.i];
+    if (startIdx.has(r.i) && r.i !== 0 && !r.night) s = S.stages.find((x) => x.i0 === r.i)?.index ?? s;
+    if (multi() && s !== lastStage) {
+      const st = S.stages[s];
+      out.push({ header: `Tag ${s + 1} · ${fmtDate(st.date)} · Start ${st.startTime} Uhr` });
+      if (s > 0) out.push({ i: st.i0, icon: '🌅', name: `Aufbruch ${st.startName}`, d: tr.d[st.i0], eleR: tr.ele[st.i0], time: st.start });
+      lastStage = s;
+    }
+    out.push({ ...r, d: tr.d[r.i], eleR: r.ele ?? tr.ele[r.i], time: new Date(tr.time[r.i]) });
+  }
+  return out;
 }
 
 function renderPlan() {
@@ -425,21 +560,20 @@ function renderPlan() {
   box.replaceChildren();
   const T = S.tour;
   const tr = S.track;
-  put(box, 
+  put(box,
     h('div.row',
-      field('Datum', h('input', { type: 'date', value: T.date, onchange: (e) => { if (e.target.value) { T.date = e.target.value; onTimeChange(); } } })),
-      field('Start um', h('input', { type: 'time', value: T.startTime, step: 300, onchange: (e) => { if (e.target.value) { T.startTime = e.target.value; S.settings.startTime = e.target.value; saveSettings(); onTimeChange(); } } }))),
-    h('label.check', h('input', { type: 'checkbox', checked: T.overnight, onchange: (e) => { T.overnight = e.target.checked; saveSoon(); renderGearTab(); } }),
-      'Mit Hüttenübernachtung (Packliste wird angepasst)'),
+      field(multi() ? 'Datum (Tag 1)' : 'Datum', h('input', { type: 'date', value: T.date, onchange: (e) => { if (e.target.value) { T.date = e.target.value; reschedule(); } } })),
+      field(multi() ? 'Start Tag 1' : 'Start um', h('input', { type: 'time', value: T.startTime, step: 300, onchange: (e) => { if (e.target.value) { T.startTime = e.target.value; S.settings.startTime = e.target.value; saveSettings(); reschedule(); } } }))),
+    h('label.check', h('input', { type: 'checkbox', checked: T.overnight, onchange: (e) => { T.overnight = e.target.checked; reschedule(); } }),
+      'Am Ziel übernachten (Hütte)'),
   );
   if (!tr) {
     put(box, h('div.note', 'Noch keine Route. Klicke in die Karte, um den Startpunkt zu setzen, und dann auf dein Ziel. '
-      + 'Oder öffne eine GPX-Datei („⤓ GPX öffnen“).'));
-    put(box, settingsCard());
+      + 'Oder öffne eine GPX- bzw. FIT-Datei („⤓ GPX öffnen“).'), settingsCard());
     box.scrollTop = scroll;
     return;
   }
-  const sun = sunInfo();
+  const last = S.stages[S.stages.length - 1];
   const sacTotal = tr.sacDist.reduce((s, v) => s + v, 0) || 1;
   put(box, h('div.stats',
     stat('Strecke', fmtKm(tr.dist)),
@@ -447,35 +581,73 @@ function renderPlan() {
     stat('Abstieg', `↘ ${fmtM(tr.down)}`),
     stat('Gehzeit', fmtDur(tr.walkHours), 'reine Gehzeit nach DIN 33466 (Alpenverein), mit deinem Tempo'),
     stat('mit Pausen', fmtDur(tr.totalHours)),
-    stat('Ankunft', sun ? `${fmtTime(sun.end)}` : '–'),
+    multi() ? stat('Ende', `${fmtDate(last.date).slice(0, 2)} ${fmtTime(last.end)}`) : stat('Ankunft', fmtTime(last.end)),
     stat('Höchster Punkt', fmtM(tr.maxEle)),
-    stat('Tiefster Punkt', fmtM(tr.minEle)),
-    stat('Schwierigkeit', tr.ferrataDist > 0 ? 'Klettersteig' : tr.sacMax ? SAC_INFO[tr.sacMax].short : 'Wege'),
+    multi() ? stat('Etappen', `${S.stages.length} Tage`) : stat('Tiefster Punkt', fmtM(tr.minEle)),
+    stat('Schwierigkeit', tr.glacierDist > 0 ? 'Gletscher' : tr.ferrataDist > 0 ? 'Klettersteig' : tr.sacMax ? SAC_INFO[tr.sacMax].short : 'Wege'),
     h('div.stat.wide',
       h('span', 'Anteil nach Schwierigkeit'),
-      h('div.sacbar', tr.sacDist.map((v, k) => (v > 0 ? h('i', { title: `${SAC_INFO[k].label}: ${fmtKm(v)}`, style: { width: `${(v / sacTotal) * 100}%`, background: SAC_INFO[k].color } }) : null))),
+      h('div.sacbar',
+        tr.sacDist.map((v, k) => (v > 0 ? h('i', { title: `${SAC_INFO[k].label}: ${fmtKm(v)}`, style: { width: `${(v / sacTotal) * 100}%`, background: SAC_INFO[k].color } }) : null)),
+        tr.glacierDist > 0 ? h('i', { title: `Gletscher: ${fmtKm(tr.glacierDist)}`, style: { width: `${(tr.glacierDist / sacTotal) * 100}%`, background: GLACIER_COLOR } }) : null),
     ),
   ));
 
-  if (sun) {
-    put(box, h('div.card',
-      h('div.sun',
-        h('div', h('span.muted', '🌅 Aufgang'), h('b', fmtTime(sun.sunrise))),
-        h('div', h('span.muted', '🌇 Untergang'), h('b', fmtTime(sun.sunset))),
-        h('div', h('span.muted', 'Puffer'), h('b', sun.bufferMin >= 0 ? fmtDur(sun.bufferMin / 60) : 'keiner!')),
-        h('div', h('span.muted', 'Spätester Start'), h('b', fmtTime(sun.latestStart))),
-        h('div', h('span.muted', 'Oben um'), h('b', `${fmtTime(sun.topTime)}`)),
-        h('div', h('span.muted', 'Umkehrzeit'), h('b', fmtTime(sun.turnaround))),
-      ),
-      h('div.muted.small', { style: { marginTop: '6px' } }, 'Umkehrzeit: Wer bis dahin nicht am höchsten Punkt ist, sollte umdrehen, um vor Sonnenuntergang (minus 30 min) zurück zu sein.'),
-    ));
+  // Etappen bzw. Sonnenzeiten
+  if (multi()) {
+    put(box, h('h4', `Etappen (${S.stages.length} Tage)`), S.stages.map((st) => {
+      const sun = stageSun(tr, st);
+      return h('div.card.stage-card',
+        h('div.stage-head',
+          h('b', `Tag ${st.index + 1} · ${fmtDate(st.date)}`),
+          st.index === 0 ? h('span.muted.small', `Start ${st.startTime}`)
+            : h('label.small', 'Start ', h('input', { type: 'time', value: st.startTime, step: 300, onchange: (e) => { if (e.target.value) { T.stageTimes ||= {}; T.stageTimes[st.index] = e.target.value; reschedule(); } } }))),
+        h('div.stage-line', `${st.startName} → ${st.endName}${st.stay ? ` ${STAYS[st.stay].icon}` : ''}`),
+        h('div.stage-line.muted', `${fmtKm(st.dist)} · ↗ ${fmtInt(st.up)} ↘ ${fmtInt(st.down)} Hm · ${fmtDur(st.totalHours)} · Ankunft ${fmtTime(st.end)}${sun ? ` · Untergang ${fmtTime(sun.sunset)}` : ''}`),
+        sun && sun.bufferMin < 30 ? h('div.stage-warn', sun.bufferMin < 0 ? `Ankunft nach Sonnenuntergang – spätestens ${fmtTime(sun.latestStart)} starten!` : `Nur ${fmtInt(sun.bufferMin)} min Puffer bis Sonnenuntergang.`) : null,
+        h('button.btn.small', { onclick: () => { map.fitBbox(bboxOf(st.i0, st.i1)); } }, 'Auf Karte zeigen'));
+    }));
+  } else {
+    const sun = stageSun(tr, S.stages[0]);
+    if (sun) {
+      put(box, h('div.card',
+        h('div.sun',
+          h('div', h('span.muted', '🌅 Aufgang'), h('b', fmtTime(sun.sunrise))),
+          h('div', h('span.muted', '🌇 Untergang'), h('b', fmtTime(sun.sunset))),
+          h('div', h('span.muted', 'Puffer'), h('b', sun.bufferMin >= 0 ? fmtDur(sun.bufferMin / 60) : 'keiner!')),
+          h('div', h('span.muted', 'Spätester Start'), h('b', fmtTime(sun.latestStart))),
+          h('div', h('span.muted', 'Oben um'), h('b', fmtTime(sun.topTime))),
+          h('div', h('span.muted', 'Umkehrzeit'), h('b', fmtTime(sun.turnaround)))),
+        h('div.muted.small', { style: { marginTop: '6px' } }, 'Umkehrzeit: Wer bis dahin nicht am höchsten Punkt ist, sollte umdrehen, um vor Sonnenuntergang (minus 30 min) zurück zu sein.')));
+    }
+    if (tr.totalHours > 8) put(box, h('p.muted.small', '💡 Mehrtägig? Klicke auf eine Hütte in der Karte → „Hier übernachten“, oder auf einen Zwischenpunkt → Übernachtung wählen.'));
   }
 
-  const W = warnings(sun);
+  const W = warnings();
   if (W.length) put(box, h('h4', 'Hinweise'), W.map((w) => h(`div.warn.${w.kind === 'warn' ? '' : w.kind}`, w.text)));
   else put(box, h('div.warn.ok', 'Keine besonderen Hinweise für diese Tour.'));
   if (T.legs.some((l) => l.fallback)) {
     put(box, h('button.btn.small', { onclick: () => { for (const l of T.legs) if (l.fallback) l.dirty = true; recompute(); } }, '↻ Gestrichelte Abschnitte nochmal als Wanderweg berechnen'));
+  }
+
+  // Besondere Abschnitte
+  const secs = [...S.sections];
+  if (snowSeason()) {
+    const runs = steepRuns(tr, 30, 60);
+    if (runs.length) {
+      secs.push({ kind: 'steep', i0: runs[0].i0, i1: runs[runs.length - 1].i1, runs,
+        len: runs.reduce((a, r) => a + r.len, 0), max: Math.max(...runs.map((r) => r.max)) });
+    }
+  }
+  secs.sort((a, b) => a.i0 - b.i0);
+  if (secs.length) {
+    put(box, h('h4', 'Besondere Abschnitte'), secs.map((s) => {
+      const info = sectionInfo(s);
+      return h(`div.card.section-card.${s.kind}`,
+        h('div.sec-head', h('b', info.title), h('button.btn.small', { onclick: () => { map.fitBbox(bboxOf(s.i0, s.i1)); profile.showIndex(Math.round((s.i0 + s.i1) / 2)); } }, 'Zeigen')),
+        h('div.muted.small', info.where),
+        h('ul', info.tips.map((t) => h('li', t))));
+    }));
   }
 
   // Zeitplan
@@ -483,10 +655,10 @@ function renderPlan() {
   put(box, h('h4', 'Zeitplan'),
     h('table.sched',
       h('tr', h('th', ''), h('th', 'Ort'), h('th.r', 'km'), h('th.r', 'Höhe'), h('th.r', 'Uhrzeit')),
-      sched.map((r) => h('tr.clickable', {
+      sched.map((r) => (r.header ? h('tr.day-head', h('td', { colSpan: 5 }, r.header)) : h('tr.clickable', {
         onclick: () => { map.flyTo(S.track.lon[r.i], S.track.lat[r.i], 14); profile.showIndex(r.i); map.setHover([S.track.lon[r.i], S.track.lat[r.i]]); },
-      }, h('td', r.icon), h('td', r.name), h('td.r', fmtKm(r.d).replace(' km', '')), h('td.r', fmtInt(r.eleR)), h('td.r', fmtTime(r.time))))),
-    S.poisState === 'loading' ? h('p.muted.small', 'Suche Hütten, Gipfel und Wasserstellen …') : null,
+      }, h('td', r.icon), h('td', r.name), h('td.r', fmtKm(r.d).replace(' km', '')), h('td.r', fmtInt(r.eleR)), h('td.r', fmtTime(r.time)))))),
+    S.poisState === 'loading' ? h('p.muted.small', 'Suche Hütten, Gipfel, Wasserstellen und Gletscher …') : null,
     S.poisState === 'error' ? h('p.muted.small', `Hütten/Gipfel konnten nicht geladen werden (${shortErr(S.poisError || '')}).`) : null,
   );
   put(box, settingsCard());
@@ -495,12 +667,23 @@ function renderPlan() {
   box.scrollTop = scroll;
 }
 
+function bboxOf(i0, i1) {
+  const lat = S.track.lat.slice(i0, i1 + 1);
+  const lon = S.track.lon.slice(i0, i1 + 1);
+  const pad = 0.002;
+  return [Math.min(...lat) - pad, Math.min(...lon) - pad, Math.max(...lat) + pad, Math.max(...lon) + pad];
+}
+
 function stat(label, value, title) { return h('div.stat', { title }, h('span', label), h('b', value)); }
 
 function settingsCard() {
   const T = S.tour;
-  const sel = (value, options, onchange) => h('select', { onchange: (e) => onchange(Number(e.target.value)) },
-    options.map(([v, label]) => h('option', { value: v, selected: Number(v) === Number(value) }, label)));
+  const sel = (value, options, onchange) => {
+    const opts = [...options];
+    if (!opts.some(([v]) => Number(v) === Number(value))) opts.push([value, `persönlich (× ${fmt2(value)})`]);
+    return h('select', { onchange: (e) => onchange(Number(e.target.value)) },
+      opts.sort((a, b) => a[0] - b[0]).map(([v, label]) => h('option', { value: v, selected: Number(v) === Number(value) }, label)));
+  };
   return h('details.card',
     h('summary', '⚙️ Tempo, Pausen & Wegwahl'),
     h('div.row',
@@ -508,14 +691,31 @@ function settingsCard() {
         (v) => { T.tempo = v; S.settings.tempo = v; saveSettings(); retime(); })),
       field('Pausen', sel(T.pausePerHour, [[0, 'keine'], [5, '5 min pro Stunde'], [10, '10 min pro Stunde'], [15, '15 min pro Stunde'], [20, '20 min pro Stunde']],
         (v) => { T.pausePerHour = v; S.settings.pausePerHour = v; saveSettings(); retime(); }))),
+    h('div.row', h('button.btn.small', { onclick: openTempo }, '📈 Tempo aus meinen Garmin-Aufzeichnungen lernen'),
+      S.settings.tempoLearned ? h('span.muted.small', '(gelernt)') : null),
     h('div.row',
       field('Schwierigste Wege für die Route', sel(T.sacLimit, [[1, 'T1 – Wanderweg'], [2, 'T2 – Bergweg'], [3, 'T3 – anspruchsvoller Bergweg'], [4, 'T4 – Alpinweg'], [5, 'T5'], [6, 'T6']],
         (v) => { T.sacLimit = v; S.settings.sacLimit = v; saveSettings(); rerouteAll(); })),
       field('Klettersteige', sel(T.ferrata, [[-1, 'vermeiden'], [1, 'bis A'], [2, 'bis B'], [3, 'bis C'], [4, 'bis D'], [6, 'alle']],
         (v) => { T.ferrata = v; S.settings.ferrata = v; saveSettings(); rerouteAll(); }))),
+    h('div.row', field('Körpergewicht (für Proviant)', h('input', { type: 'number', min: 30, max: 200, step: 1, value: S.settings.bodyKg,
+      onchange: (e) => { S.settings.bodyKg = Number(e.target.value) || 75; saveSettings(); renderGearTab(); } }))),
     h('p.muted.small', 'Gehzeit nach DIN 33466 (Alpenverein): 4 km/h waagrecht, 300 Höhenmeter/h bergauf, 500 Hm/h bergab – '
       + 'der größere Wert plus die Hälfte des kleineren. Das Tempo passt das an dich an.'),
   );
+}
+
+function openTempo() {
+  tempoDialog({
+    openModal, closeModal, settings: S.settings,
+    onApply: (pt) => {
+      S.settings.tempo = pt.factor; S.settings.pausePerHour = pt.pause; S.settings.tempoLearned = true;
+      S.tour.tempo = pt.factor; S.tour.pausePerHour = pt.pause;
+      saveSettings();
+      toastApplied(pt);
+      retime();
+    },
+  });
 }
 
 function rerouteAll() {
@@ -524,24 +724,23 @@ function rerouteAll() {
   recompute();
 }
 
-function onTimeChange() {
-  saveSoon();
-  renderAll();
-  S.wx = { loading: true };
-  scheduleWeather();
-}
-
 function renderWeatherTab() {
   const box = $('tab-weather');
   const scroll = box.scrollTop;
   box.replaceChildren();
   if (!S.track) { put(box, h('p.muted', 'Plane zuerst eine Route – dann zeige ich das Wetter am Start, am Gipfel und am Ziel, jeweils zur geplanten Uhrzeit.')); return; }
-  put(box, h('div.note', `${fmtDate(S.tour.date)}, Start ${S.tour.startTime} Uhr – das Wetter wird für jeden Ort zur geplanten Ankunftszeit und für seine Höhe berechnet.`));
+  put(box, h('div.note', multi()
+    ? `${S.stages.length} Tage ab ${fmtDate(S.tour.date)} – das Wetter wird für jeden Ort zur geplanten Uhrzeit und für seine Höhe berechnet.`
+    : `${fmtDate(S.tour.date)}, Start ${S.tour.startTime} Uhr – das Wetter wird für jeden Ort zur geplanten Ankunftszeit und für seine Höhe berechnet.`));
   const wxBox = h('div');
   renderWeather(wxBox, S.wx, { onRefresh: () => refreshWeather() });
+  const avBox = h('div');
+  if (S.avalanche && !S.avalanche.summer) renderAvalanche(avBox, S.avalanche, S.track, { onRefresh: refreshAvalanche });
   const bestBox = h('div');
-  renderBestDays(bestBox, S.best, S.tour.date, (date) => { S.tour.date = date; onTimeChange(); });
-  put(box, wxBox, h('h4', 'Bester Tag in den nächsten 16 Tagen'), bestBox);
+  renderBestDays(bestBox, S.best, S.tour.date, (date) => { S.tour.date = date; reschedule(); });
+  put(box, wxBox,
+    S.avalanche && !S.avalanche.summer ? [h('h4', '🏔️ Lawinenlage'), avBox] : null,
+    h('h4', multi() ? `Bester Starttag für ${S.stages.length} Tage` : 'Bester Tag in den nächsten 16 Tagen'), bestBox);
   box.scrollTop = scroll;
 }
 
@@ -551,23 +750,34 @@ function renderGearTab() {
   const T = S.tour;
   let evalRes = null;
   let water = null;
+  let food = null;
+  const extra = [];
   if (S.track) {
     const wx = S.wx && !S.wx.loading && !S.wx.error && S.wx.mode !== 'none' ? S.wx : null;
-    const ctx = buildContext({ track: S.track, wx, sun: sunInfo(), pois: S.pois, glacier: S.glacier, overnight: T.overnight, date: T.date });
-    evalRes = evaluate(ctx, S.gear);
-    const gap = S.poisState === 'ok' ? waterGap(S.track, S.pois) : null;
+    const sts = stayList(S.stages);
+    const sun = stageSun(S.track, S.stages[0]);
+    const lastSun = stageSun(S.track, S.stages[S.stages.length - 1]);
+    const worstSun = [sun, lastSun].filter(Boolean).sort((a, b) => a.bufferMin - b.bufferMin)[0] || null;
+    const base = { track: S.track, wx, sun: worstSun, pois: S.pois, glacier: S.track.glacierDist > 0, stays: sts, days: S.stages.length, date: T.date, avalanche: relevantLevel(S.avalanche, S.track) };
+    let ctx = buildContext(base);
+    ctx.maxStageHours = Math.max(...S.stages.map((s) => s.totalHours));
+    const gap = S.poisState === 'ok' ? waterGap(S.track, S.pois, S.stages.map((s) => s.i0)) : null;
     water = waterPlan(ctx, gap);
+    ctx = { ...buildContext({ ...base, waterCarry: water.carry }), maxStageHours: ctx.maxStageHours };
+    evalRes = evaluate(ctx, S.gear);
     if (gap) {
-      const nameAt = (i) => (i === 0 ? 'Start' : i === S.track.n - 1 ? 'Ziel' : (S.pois.find((p) => p.index === i)?.name || 'Wasserstelle'));
+      const nameAt = (i) => (i === 0 ? 'Start' : i === S.track.n - 1 ? 'Ziel' : (S.pois.find((p) => p.index === i)?.name || S.stages.find((s) => s.i0 === i)?.startName || 'Wasserstelle'));
       water.gapText = gap.from === 0 && gap.to === S.track.n - 1
         ? 'Unterwegs keine sichere Wasserstelle gefunden – alles ab Start mitnehmen.'
         : `Längster Abschnitt ohne Wasserstelle: ${fmtDur(gap.hours)} (${nameAt(gap.from)} → ${nameAt(gap.to)}). Hütten/Brunnen zum Auffüllen eingerechnet.`;
     } else {
-      water.gapText = 'Wasserstellen unterwegs sind noch nicht bekannt – gerechnet für die ganze Tour.';
+      water.gapText = 'Wasserstellen unterwegs sind noch nicht bekannt – gerechnet für die ganze Etappe.';
     }
+    food = foodPlan({ track: S.track, stages: S.stages, pois: S.pois, bodyKg: S.settings.bodyKg, packKg: packWeightKg(S.gear, T.gear, evalRes) + water.carry, coldest: ctx.coldest, hot: water.hot });
+    extra.push(renderFood(food, S.track));
   }
   renderGear(box, {
-    gear: S.gear, tourGear: T.gear, evalRes, water,
+    gear: S.gear, tourGear: T.gear, evalRes, water, food, extraCards: extra,
     onToggle: (id, key, value) => {
       const sel = T.gear.selected;
       const it = S.gear.find((g) => g.id === id);
@@ -580,7 +790,7 @@ function renderGearTab() {
     onEditInventory: openInventory,
     onAddMissing: openInventory,
   });
-  if (!S.track) box.prepend(h('div.note', 'Plane eine Route, dann schlage ich passende Ausrüstung vor – je nach Wetter, Jahreszeit, Höhe und Gelände.'));
+  if (!S.track) box.prepend(h('div.note', 'Plane eine Route, dann schlage ich passende Ausrüstung und Proviant vor – je nach Wetter, Jahreszeit, Höhe, Gelände und Übernachtung.'));
   box.scrollTop = scroll;
 }
 
@@ -599,12 +809,17 @@ function openInventory() {
 }
 
 // ------------------------------------------------------------------ Garmin & Export
-function exportName() { return S.tour.name || 'Tour'; }
-function turnaroundText() { const s = sunInfo(); return s ? fmtTime(s.turnaround) : null; }
-
-async function fitBytes() {
-  const cps = coursePoints(S.track, S.pois, S.tour.points, turnaroundText());
-  return buildFit(exportName(), S.track, cps, startOf());
+function exportName(st) {
+  const base = S.tour.name || 'Tour';
+  return st && multi() ? `${base} T${st.index + 1}` : base;
+}
+function cpsFor(r, st) {
+  const sun = st ? stageSun(S.track, st) : stageSun(S.track, S.stages[0]);
+  return coursePoints(S.track, S.pois, S.tour.points, sun && !multi() ? fmtTime(sun.turnaround) : null, r, S.sections);
+}
+async function fitFor(st) {
+  const r = st ? stageRange(st) : fullRange(S.track);
+  return buildFit(exportName(st), S.track, cpsFor(r, st), r, st ? st.up : S.track.up, st ? st.down : S.track.down);
 }
 
 async function detectDevices() {
@@ -614,28 +829,31 @@ async function detectDevices() {
   renderExport();
 }
 
-async function sendToDevice(dev) {
+async function sendToDevice(dev, stages) {
   const done = busy('Übertrage auf die Uhr …');
   try {
-    const data = await fitBytes();
-    const r = await call('garmin:copy', { dir: dev.path, fileName: `${asciiName(exportName())}.fit`, data });
-    toast(`Auf die Uhr kopiert: ${r.path.split('/').slice(-3).join('/')}. Nach dem Abstecken unter „Kurse“ zu finden.`, 'ok', 8000);
+    const list = stages || [null];
+    for (const st of list) {
+      const data = await fitFor(st);
+      await call('garmin:copy', { dir: dev.path, fileName: `${asciiName(exportName(st))}.fit`, data });
+    }
+    toast(`${list.length > 1 ? `${list.length} Etappen` : 'Tour'} auf die Uhr kopiert. Nach dem Abstecken unter „Kurse“ zu finden.`, 'ok', 8000);
   } catch (e) {
     toast(`Übertragung fehlgeschlagen: ${e.message}`, 'error', 8000);
   } finally { done(); }
 }
 
-async function saveFile(kind) {
+async function saveFile(kind, st) {
   try {
+    const r = st ? stageRange(st) : fullRange(S.track);
     if (kind === 'fit') {
-      const data = await fitBytes();
-      const r = await call('file:save', { defaultName: `${asciiName(exportName())}.fit`, data, filters: [{ name: 'Garmin-Kurs (FIT)', extensions: ['fit'] }] });
-      if (r.path) toast(`Gespeichert: ${r.path}`, 'ok', 6000);
+      const data = await fitFor(st);
+      const res = await call('file:save', { defaultName: `${asciiName(exportName(st))}.fit`, data, filters: [{ name: 'Garmin-Kurs (FIT)', extensions: ['fit'] }] });
+      if (res.path) toast(`Gespeichert: ${res.path}`, 'ok', 6000);
     } else {
-      const cps = coursePoints(S.track, S.pois, S.tour.points, turnaroundText());
-      const gpx = buildGpx(exportName(), S.track, cps, `Geplant mit Wanderplaner: ${fmtKm(S.track.dist)}, ${fmtInt(S.track.up)} Hm`);
-      const r = await call('file:save', { defaultName: `${asciiName(exportName())}.gpx`, data: gpx, filters: [{ name: 'GPX-Track', extensions: ['gpx'] }] });
-      if (r.path) toast(`Gespeichert: ${r.path}`, 'ok', 6000);
+      const gpx = buildGpx(exportName(st), S.track, cpsFor(r, st), `Geplant mit Wanderplaner: ${fmtKm(S.track.d[r.i1] - S.track.d[r.i0])}`, r);
+      const res = await call('file:save', { defaultName: `${asciiName(exportName(st))}.gpx`, data: gpx, filters: [{ name: 'GPX-Track', extensions: ['gpx'] }] });
+      if (res.path) toast(`Gespeichert: ${res.path}`, 'ok', 6000);
     }
   } catch (e) { toast(`Speichern fehlgeschlagen: ${e.message}`, 'error'); }
 }
@@ -645,27 +863,41 @@ function renderExport() {
   const scroll = box.scrollTop;
   box.replaceChildren();
   if (!S.track) { put(box, h('p.muted', 'Plane zuerst eine Route – dann kannst du sie hier auf deine Garmin übertragen.')); return; }
-  const cps = coursePoints(S.track, S.pois, S.tour.points, turnaroundText());
+  const devs = Array.isArray(S.devices) ? S.devices : [];
 
   put(box, h('h4', 'Direkt auf die Uhr'));
   if (S.devices === null || S.devices === 'searching') {
     put(box, h('p.muted', S.devices === 'searching' ? 'Suche angeschlossene Garmin …' : ''));
     if (S.devices === null) detectDevices();
-  } else if (S.devices.length) {
-    for (const dev of S.devices) {
-      put(box, h('div.device', h('span', '⌚ ', h('b', dev.label)), h('button.btn.primary.small', { onclick: () => sendToDevice(dev) }, 'An Uhr senden')));
+  } else if (devs.length) {
+    for (const dev of devs) {
+      put(box, h('div.device', h('span', '⌚ ', h('b', dev.label)),
+        h('button.btn.primary.small', { onclick: () => sendToDevice(dev, multi() ? S.stages : null) }, multi() ? `Alle ${S.stages.length} Etappen senden` : 'An Uhr senden')));
     }
   } else {
     put(box, h('p.muted.small', 'Keine Garmin gefunden. Uhr per USB anschließen, im Dateimanager einmal öffnen, dann „Uhr suchen“ klicken.'));
   }
   put(box, h('button.btn.small', { onclick: detectDevices }, '🔄 Uhr suchen'));
 
-  put(box, h('h4', 'Als Datei speichern'),
+  if (multi()) {
+    put(box, h('h4', 'Etappen einzeln'),
+      h('p.muted.small', 'Jede Etappe wird ein eigener Kurs auf der Uhr („Name T1“, „Name T2“ …) – so stimmen Zeiten, Entfernungen und ClimbPro für jeden Tag.'),
+      S.stages.map((st) => h('div.stage-exp',
+        h('span', h('b', `Tag ${st.index + 1}`), ` ${st.startName} → ${st.endName} · ${fmtKm(st.dist)}`),
+        h('span.btns',
+          devs[0] ? h('button.btn.small.primary', { onclick: () => sendToDevice(devs[0], [st]) }, '⌚') : null,
+          h('button.btn.small', { onclick: () => saveFile('fit', st) }, '.fit'),
+          h('button.btn.small', { onclick: () => saveFile('gpx', st) }, '.gpx')))),
+      h('h4', 'Ganze Tour als eine Datei'));
+  } else {
+    put(box, h('h4', 'Als Datei speichern'));
+  }
+  put(box,
     h('div.row',
       h('button.btn.primary', { onclick: () => saveFile('fit') }, '⌚ Garmin-Kurs (.fit)'),
       h('button.btn', { onclick: () => saveFile('gpx') }, 'GPX-Datei (.gpx)')),
-    h('p.muted.small', 'Die FIT-Datei ist für Garmin am besten: Gipfel, Hütten und Wasserstellen erscheinen als Wegpunkte mit Entfernungsangabe, '
-      + 'und ClimbPro zeigt die Anstiege. GPX geht auch mit anderen Apps.'));
+    h('p.muted.small', 'Die FIT-Datei ist für Garmin am besten: Gipfel, Hütten, Wasserstellen sowie Beginn von Gletscher- und Klettersteigabschnitten erscheinen '
+      + 'als Wegpunkte mit Entfernungsangabe, und ClimbPro zeigt die Anstiege. GPX geht auch mit anderen Apps.'));
 
   put(box, h('details.card', { open: true },
     h('summary', 'So kommt die Tour auf die Uhr'),
@@ -676,22 +908,18 @@ function renderExport() {
     h('p.small', 'Ohne Kabel: „.fit“ speichern, auf ', h('a', { href: 'https://connect.garmin.com/modern/courses', target: '_blank' }, 'connect.garmin.com'),
       ' unter Training & Planung → Kurse → „Kurs importieren“ hochladen und die Uhr synchronisieren.')));
 
+  const cps = cpsFor(fullRange(S.track));
   put(box, h('h4', `Wegpunkte auf der Uhr (${cps.length})`),
-    cps.length ? h('table.sched', cps.map((c) => h('tr', h('td', c.name), h('td.r', fmtKm(c.d)), h('td.r', fmtTime(new Date(startOf().getTime() + c.t * 1000)))))) : h('p.muted.small', 'Keine.'));
+    cps.length ? h('table.sched', cps.map((c) => h('tr', h('td', c.name), h('td.r', fmtKm(c.d)), h('td.r', fmtTime(new Date(S.track.time[0] + c.t * 1000)))))) : h('p.muted.small', 'Keine.'));
 
   put(box, h('h4', 'Tourenzettel für Angehörige'),
-    h('p.small', 'Ein Blatt mit Karte, Höhenprofil, Zeitplan, geplanter Rückkehr und Notrufnummern – zum Ausdrucken oder Verschicken.'),
+    h('p.small', 'Ein Blatt mit Karte, Höhenprofil, Zeitplan, Etappen, geplanter Rückkehr und Notrufnummern – zum Ausdrucken oder Verschicken.'),
     h('div.row',
       field('Dein Name', h('input', { value: S.settings.person, oninput: (e) => { S.settings.person = e.target.value; saveSettings(); } })),
       field('Deine Handynummer', h('input', { value: S.settings.phone, oninput: (e) => { S.settings.phone = e.target.value; saveSettings(); } }))),
     field('Mit dabei / Notfallkontakt', h('input', { value: S.settings.contact, oninput: (e) => { S.settings.contact = e.target.value; saveSettings(); } })),
     h('div.row', h('button.btn', { onclick: makeSheet }, '🖨️ Tourenzettel als PDF')));
   box.scrollTop = scroll;
-}
-
-async function snapshot(canvas, before) {
-  if (before) await before();
-  return canvas.toDataURL('image/png');
 }
 
 async function makeSheet() {
@@ -704,30 +932,34 @@ async function makeSheet() {
       map.map.once('render', () => resolve(map.map.getCanvas().toDataURL('image/jpeg', 0.85)));
       map.map.triggerRepaint();
     });
-    const profImg = await snapshot($('profile'));
-    const sun = sunInfo();
+    const profImg = $('profile').toDataURL('image/png');
     const sched = schedule();
     const T = S.tour;
+    const last = S.stages[S.stages.length - 1];
+    const back = new Date(last.end.getTime() + 2 * 3600000);
     const huts = S.pois.filter((p) => p.kind === 'hut');
+    const stagesHtml = multi() ? `<h2>Etappen</h2><table><tr><th>Tag</th><th>Datum</th><th>Strecke</th><th class="r">km</th><th class="r">Hm ↗</th><th class="r">Start</th><th class="r">Ankunft</th></tr>
+${S.stages.map((st) => `<tr><td>${st.index + 1}</td><td>${esc(fmtDate(st.date))}</td><td>${esc(st.startName)} → ${esc(st.endName)}</td><td class="r">${esc(fmtKm(st.dist))}</td><td class="r">${esc(fmtInt(st.up))}</td><td class="r">${esc(st.startTime)}</td><td class="r">${esc(fmtTime(st.end))}</td></tr>`).join('')}</table>` : '';
     const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(T.name)}</title>
 <style>body{font-family:system-ui,sans-serif;font-size:11pt;color:#222;margin:0}h1{font-size:18pt;margin:0 0 2mm}
 .meta{color:#555;margin-bottom:4mm}img{width:100%;border:1px solid #ccc;border-radius:2mm}
 table{border-collapse:collapse;width:100%;margin:2mm 0}td,th{border-bottom:1px solid #ddd;padding:1.2mm 2mm;text-align:left}
-.r{text-align:right}.box{border:2px solid #b3261e;border-radius:2mm;padding:3mm;margin:4mm 0}
+.r{text-align:right}.box{border:2px solid #b3261e;border-radius:2mm;padding:3mm;margin:4mm 0}.day td{background:#efeaf8;font-weight:bold}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm;margin:3mm 0}.grid div{background:#f3f1ec;padding:2mm;border-radius:1.5mm}
 .grid b{display:block;font-size:13pt}h2{font-size:12pt;margin:5mm 0 1mm}</style></head><body>
 <h1>${esc(T.name)}</h1>
-<div class="meta">${esc(fmtDate(T.date))} · Start ${esc(T.startTime)} Uhr · geplante Rückkehr <b>ca. ${esc(fmtTime(sun?.end))} Uhr</b></div>
+<div class="meta">${esc(fmtDate(T.date))}${multi() ? ` bis ${esc(fmtDate(last.date))} (${S.stages.length} Tage)` : ''} · Start ${esc(T.startTime)} Uhr · geplante Rückkehr <b>${multi() ? `${esc(fmtDate(last.date))}, ` : ''}ca. ${esc(fmtTime(last.end))} Uhr</b></div>
 <div class="grid"><div>Strecke<b>${esc(fmtKm(tr.dist))}</b></div><div>Aufstieg<b>${esc(fmtM(tr.up))}</b></div>
 <div>Gehzeit inkl. Pausen<b>${esc(fmtDur(tr.totalHours))}</b></div><div>Höchster Punkt<b>${esc(fmtM(tr.maxEle))}</b></div></div>
 <div class="box"><b>Wer ist unterwegs:</b> ${esc(S.settings.person || '_______________')} · Handy: ${esc(S.settings.phone || '_______________')}<br>
 <b>Mit dabei / Kontakt:</b> ${esc(S.settings.contact || '_______________')}<br>
-<b>Wenn bis ca. ${esc(fmtTime(sun ? new Date(sun.end.getTime() + 2 * 3600000) : null))} Uhr keine Nachricht kam:</b> anrufen, dann Notruf.<br>
+<b>Wenn bis ${multi() ? `${esc(fmtDate(last.date))}, ` : ''}ca. ${esc(fmtTime(back))} Uhr keine Nachricht kam:</b> anrufen, dann Notruf.<br>
 <b>Notruf:</b> 112 (Europa, Bayern: Bergwacht) · <b>Österreich Alpinnotruf: 140</b> · Schweiz Rega: 1414</div>
 <img src="${mapImg}" style="height:88mm;object-fit:cover">
 <img src="${profImg}" style="margin-top:2mm;height:34mm;object-fit:fill">
+${stagesHtml}
 <h2>Zeitplan</h2><table><tr><th>Ort</th><th class="r">km</th><th class="r">Höhe</th><th class="r">Uhrzeit</th></tr>
-${sched.map((r) => `<tr><td>${esc(r.name)}</td><td class="r">${esc(fmtKm(r.d))}</td><td class="r">${esc(fmtInt(r.eleR))} m</td><td class="r">${esc(fmtTime(r.time))}</td></tr>`).join('')}</table>
+${sched.map((r) => (r.header ? `<tr class="day"><td colspan="4">${esc(r.header)}</td></tr>` : `<tr><td>${esc(r.name)}</td><td class="r">${esc(fmtKm(r.d))}</td><td class="r">${esc(fmtInt(r.eleR))} m</td><td class="r">${esc(fmtTime(r.time))}</td></tr>`)).join('')}</table>
 ${huts.length ? `<h2>Hütten unterwegs</h2><p>${huts.map((p) => `${esc(p.name)}${p.tags.phone ? ` (Tel. ${esc(p.tags.phone)})` : ''}`).join(' · ')}</p>` : ''}
 ${T.notes ? `<h2>Notizen</h2><p>${esc(T.notes).replace(/\n/g, '<br>')}</p>` : ''}
 <p style="color:#888;font-size:8pt">Erstellt mit Wanderplaner. Kartendaten © OpenStreetMap-Mitwirkende u. a. Zeiten sind Schätzungen.</p>
@@ -745,7 +977,9 @@ function openTour(t, opts = {}) {
   t.gear ||= { selected: {} };
   t.legs ||= [];
   t.points ||= [];
-  S.track = null; S.pois = []; S.poisState = 'none'; S.glacier = false; S.wx = null; S.best = null; S.history = [];
+  t.stageTimes ||= {};
+  S.track = null; S.stages = []; S.pois = []; S.glaciers = []; S.sections = []; S.poisState = 'none';
+  S.wx = null; S.best = null; S.avalanche = null; S.history = [];
   $('tour-name').value = t.name;
   document.title = `${t.name} – Wanderplaner`;
   map.setPois([]);
@@ -772,7 +1006,7 @@ async function openLibrary() {
       } }, 'Löschen');
       put(body, h('div.lib-row',
         h('div', h('div.lib-name', { onclick: async () => { closeModal(); const full = await call('tours:load', { id: t.id }); if (full) openTour(full); } }, t.name || 'Ohne Namen'),
-          h('div.muted.small', `${fmtDate(t.date)}${s ? ` · ${fmtKm(s.dist)} · ↗ ${fmtM(s.up)} · ${fmtDur(s.hours)} · max. ${fmtM(s.maxEle)}` : ''}`)),
+          h('div.muted.small', `${fmtDate(t.date)}${s ? ` · ${fmtKm(s.dist)} · ↗ ${fmtM(s.up)} · ${fmtDur(s.hours)} · max. ${fmtM(s.maxEle)}${s.days > 1 ? ` · ${s.days} Tage` : ''}` : ''}`)),
         h('button.btn.small', { onclick: async () => {
           const full = await call('tours:load', { id: t.id });
           if (!full) return;
@@ -787,20 +1021,29 @@ async function openLibrary() {
   render();
 }
 
-async function importGpx() {
+async function importTrack() {
   try {
     const r = await call('file:openGpx');
     if (r.canceled) return;
-    const g = parseGpx(r.text);
+    let coords;
+    let name = r.name;
+    if (r.kind === 'gpx') {
+      const g = parseGpx(r.text);
+      coords = g.coords.map((c) => [c[0], c[1], c[2]]);
+      name = g.name || r.name;
+    } else {
+      coords = (r.points || []).map((p) => [p[0], p[1], p[2]]);
+    }
+    if (!coords || coords.length < 2) throw new Error('kein Track in der Datei');
     const t = newTour();
-    t.name = g.name || r.name;
-    const a = g.coords[0];
-    const b = g.coords[g.coords.length - 1];
+    t.name = name;
+    const a = coords[0];
+    const b = coords[coords.length - 1];
     t.points = [{ id: uid(), lat: a[1], lon: a[0] }, { id: uid(), lat: b[1], lon: b[0] }];
-    t.legs = [{ mode: 'track', coords: g.coords, segs: [{ i0: 0, i1: g.coords.length - 1, sac: 0 }], dirty: false }];
+    t.legs = [{ mode: 'track', coords, segs: [{ i0: 0, i1: coords.length - 1, sac: 0 }], dirty: false }];
     openTour(t, { save: true });
-    toast(`„${t.name}“ geöffnet (${g.coords.length} Punkte). Schwierigkeitsgrade sind bei importierten Tracks nicht bekannt.`, 'ok', 7000);
-  } catch (e) { toast(`GPX konnte nicht gelesen werden: ${e.message}`, 'error'); }
+    toast(`„${t.name}“ geöffnet (${coords.length} Punkte). Schwierigkeitsgrade sind bei importierten Tracks nicht bekannt.`, 'ok', 7000);
+  } catch (e) { toast(`Datei konnte nicht gelesen werden: ${e.message}`, 'error'); }
 }
 
 // ------------------------------------------------------------------ Dialog
@@ -818,10 +1061,14 @@ function pointPopup(i) {
   const p = T.points[i];
   const last = T.points.length - 1;
   const legIn = T.legs[i - 1];
+  const middle = i > 0 && i < last;
   const content = h('div.pt-pop',
-    h('b', i === 0 ? 'Start' : i === last ? 'Ziel' : `Zwischenpunkt ${i}`),
-    field('Name (erscheint auf der Garmin)', h('input', { type: 'text', value: p.name || '', placeholder: 'z. B. Abzweig Steig',
-      onchange: (e) => { p.name = e.target.value.trim(); saveSoon(); renderAll(); } })),
+    h('b', i === 0 ? 'Start' : i === last ? 'Ziel' : p.overnight ? 'Übernachtung' : `Zwischenpunkt ${i}`),
+    field('Name (erscheint auf der Garmin)', h('input', { type: 'text', value: p.name || '', placeholder: middle ? 'z. B. Name der Hütte' : 'z. B. Parkplatz',
+      onchange: (e) => { p.name = e.target.value.trim(); saveSoon(); applyStages(); renderAll(); } })),
+    middle ? field('Übernachtung hier?', h('select', { onchange: (e) => setStay(i, e.target.value || null) },
+      h('option', { value: '', selected: !p.overnight }, 'Nein – weitergehen'),
+      Object.entries(STAYS).map(([k, v]) => h('option', { value: k, selected: p.overnight && p.stay === k }, `${v.icon} ${v.label}`)))) : null,
     legIn && legIn.mode !== 'track' ? h('div.row',
       h('span.muted.small', 'Weg hierher:'),
       h(`button.btn.small${legIn.mode === 'route' ? '.primary' : ''}`, { onclick: () => setLegMode(i - 1, 'route') }, 'Wanderweg'),
@@ -832,6 +1079,23 @@ function pointPopup(i) {
   map.popup([p.lon, p.lat], content);
 }
 
+function renderLegend() {
+  const leg = $('legend');
+  const mode = $('profile-mode');
+  mode.replaceChildren(
+    h(`button${profile.mode === 'sac' ? '.on' : ''}`, { onclick: () => { profile.setMode('sac'); renderLegend(); } }, 'Schwierigkeit'),
+    h(`button${profile.mode === 'slope' ? '.on' : ''}`, { onclick: () => { profile.setMode('slope'); renderLegend(); } }, 'Hangneigung'));
+  if (profile.mode === 'slope') {
+    leg.replaceChildren(...SLOPE_PROFILE.map((s) => h('span', h('i', { style: { background: s.color } }), s.label)));
+  } else {
+    leg.replaceChildren(
+      ...SAC_INFO.map((s) => h('span', h('i', { style: { background: s.color } }), s.short === '–' ? 'Weg/Straße' : s.short)),
+      h('span', h('i', { style: { background: FERRATA_COLOR } }), 'Klettersteig'),
+      h('span', h('i', { style: { background: GLACIER_COLOR } }), 'Gletscher'),
+      h('span', h('i', { style: { background: '#9e9e9e' } }), 'Luftlinie'));
+  }
+}
+
 function setupUI() {
   $('tour-name').addEventListener('input', (e) => {
     S.tour.name = e.target.value;
@@ -840,7 +1104,7 @@ function setupUI() {
   });
   $('btn-new').onclick = async () => { await saveNow(); openTour(newTour()); };
   $('btn-library').onclick = openLibrary;
-  $('btn-import').onclick = importGpx;
+  $('btn-import').onclick = importTrack;
   $('btn-undo').onclick = undo;
   $('btn-reverse').onclick = reverseRoute;
   $('btn-loop').onclick = closeLoop;
@@ -863,11 +1127,22 @@ function setupUI() {
   const baseSel = $('base-select');
   for (const b of BASES) baseSel.append(h('option', { value: b.id, selected: b.id === S.settings.base }, b.name));
   baseSel.onchange = () => { S.settings.base = baseSel.value; map.setBase(baseSel.value); saveSettings(); };
-  for (const [id, key, layer] of [['ov-hiking', 'hiking', 'hiking'], ['ov-hillshade', 'hillshade', 'hillshade'], ['ov-3d', 'terrain3d', 'terrain3d']]) {
+  const slopeLegend = $('slope-legend');
+  slopeLegend.replaceChildren(...SLOPE_CLASSES.map((c) => h('span', h('i', { style: { background: `rgba(${c.color.slice(0, 3).join(',')},0.8)` } }), c.label)));
+  for (const [id, key, layer] of [['ov-hiking', 'hiking', 'hiking'], ['ov-hillshade', 'hillshade', 'hillshade'], ['ov-3d', 'terrain3d', 'terrain3d'], ['ov-slope', 'slope', 'slope']]) {
     const el = $(id);
     el.checked = !!S.settings[key];
-    el.onchange = () => { S.settings[key] = el.checked; map.setOverlay(layer, el.checked); saveSettings(); };
+    el.onchange = () => {
+      S.settings[key] = el.checked;
+      map.setOverlay(layer, el.checked);
+      if (key === 'slope') {
+        slopeLegend.hidden = !el.checked;
+        if (el.checked && map.map.getZoom() < 11) toast('Hangneigung wird ab Zoomstufe 11 angezeigt – bitte etwas hineinzoomen.');
+      }
+      saveSettings();
+    };
   }
+  slopeLegend.hidden = !S.settings.slope;
   document.querySelectorAll('input[name=newmode]').forEach((r) => {
     r.checked = r.value === S.settings.newMode;
     r.onchange = () => { if (r.checked) { S.settings.newMode = r.value; saveSettings(); } };
@@ -887,21 +1162,28 @@ function setupUI() {
     } catch (err) { results.replaceChildren(h('div.muted', `Suche fehlgeschlagen: ${shortErr(err.message)}`)); }
   });
   search.addEventListener('blur', () => setTimeout(() => { results.hidden = true; }, 200));
-
-  // Legende
-  $('legend').append(
-    ...SAC_INFO.map((s) => h('span', h('i', { style: { background: s.color } }), s.short === '–' ? 'Weg/Straße' : s.short)),
-    h('span', h('i', { style: { background: FERRATA_COLOR } }), 'Klettersteig'),
-    h('span', h('i', { style: { background: '#9e9e9e' } }), 'Luftlinie'),
-  );
+  renderLegend();
 }
 
 async function init() {
   try { S.settings = { ...DEFAULT_SETTINGS, ...(await call('settings:load')) }; } catch { /* Standard */ }
   try {
     const g = await call('gear:load');
-    if (Array.isArray(g) && g.length) S.gear = g;
-    else { S.gear = clone(DEFAULT_GEAR); await call('gear:save', S.gear); }
+    if (Array.isArray(g) && g.length) {
+      const m = migrateGear(g, S.settings.gearVersion || 1);
+      S.gear = m.gear;
+      if (S.settings.gearVersion !== GEAR_VERSION) {
+        await call('gear:save', S.gear);
+        S.settings.gearVersion = GEAR_VERSION;
+        saveSettings();
+        if (m.added.length) setTimeout(() => toast(`Neu im Inventar: ${m.added.join(', ')}.`, 'ok', 10000), 1500);
+      }
+    } else {
+      S.gear = clone(DEFAULT_GEAR);
+      await call('gear:save', S.gear);
+      S.settings.gearVersion = GEAR_VERSION;
+      saveSettings();
+    }
   } catch { S.gear = clone(DEFAULT_GEAR); }
 
   try {
@@ -937,7 +1219,7 @@ function createMap() {
     },
     onPointClick: (i) => pointPopup(i),
     onPointDrag: (i, ll) => movePoint(i, ll),
-    onPoiClick: (p) => map.popup([p.lon, p.lat], poiPopup(p, S.track, startOf())),
+    onPoiClick: (p) => map.popup([p.lon, p.lat], poiPopup(p, S.track, stayAtPoi)),
     onMoveEnd: (c, z) => { S.settings.center = [c.lng, c.lat]; S.settings.zoom = z; saveSettings(); },
   });
 }
@@ -947,12 +1229,13 @@ async function afterMap() {
   map.setBase(S.settings.base);
   map.setOverlay('hiking', S.settings.hiking);
   map.setOverlay('hillshade', S.settings.hillshade);
+  map.setOverlay('slope', S.settings.slope);
   if (S.settings.terrain3d) map.setOverlay('terrain3d', true);
 
   let tour = null;
   if (S.settings.lastTourId) { try { tour = await call('tours:load', { id: S.settings.lastTourId }); } catch { /* neu */ } }
   openTour(tour || newTour());
-  window.__wp = { S, map, profile, addPoint, recompute }; // für Tests
+  window.__wp = { S, map, profile, addPoint, insertPoint, setStay, stayAtPoi, recompute }; // für Tests
 }
 
 window.addEventListener('error', (e) => console.error('Fehler:', e.message));

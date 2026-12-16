@@ -96,3 +96,68 @@ export async function copyToGarmin({ dir, fileName, data }) {
   await writeFile(target, Buffer.from(data));
   return { ok: true, path: target };
 }
+
+// ------------------------------------------------------------------ Aufzeichnungen (Aktivitäten) lesen
+import { Decoder, Stream } from '@garmin/fitsdk';
+import { readFile as readFileFs } from 'node:fs/promises';
+import { basename as baseName } from 'node:path';
+
+const deg = (semi) => (semi * 180) / 2 ** 31;
+
+// Liest eine FIT-Datei (Aktivität oder Kurs) und gibt Punkte mit Zeit und Höhe zurück
+export function parseFit(buf, name) {
+  const dec = new Decoder(Stream.fromByteArray(new Uint8Array(buf)));
+  if (!dec.isFIT()) throw new Error('keine FIT-Datei');
+  const { messages } = dec.read();
+  const recs = messages.recordMesgs || [];
+  const pts = [];
+  let lastT = -Infinity;
+  for (const r of recs) {
+    if (r.positionLat == null || r.positionLong == null) continue;
+    const t = r.timestamp instanceof Date ? r.timestamp.getTime() : null;
+    if (t != null && t - lastT < 3000) continue; // höchstens alle 3 s ein Punkt
+    if (t != null) lastT = t;
+    const ele = r.enhancedAltitude ?? r.altitude;
+    pts.push([deg(r.positionLong), deg(r.positionLat), Number.isFinite(ele) ? Math.round(ele * 10) / 10 : null, t]);
+  }
+  const ses = (messages.sessionMesgs || [])[0] || {};
+  const course = (messages.courseMesgs || [])[0];
+  const fileType = (messages.fileIdMesgs || [])[0]?.type;
+  return {
+    name: course?.name || name,
+    kind: fileType === 'course' ? 'course' : 'activity',
+    sport: ses.sport || course?.sport || null,
+    subSport: ses.subSport || null,
+    start: pts.find((p) => p[3] != null)?.[3] ?? null,
+    elapsedS: ses.totalElapsedTime ?? null,
+    timerS: ses.totalTimerTime ?? null,
+    points: pts,
+  };
+}
+
+export async function readTrackFile(path) {
+  const name = baseName(path).replace(/\.(fit|gpx)$/i, '');
+  if (/\.fit$/i.test(path)) return { file: baseName(path), ...parseFit(await readFileFs(path), name) };
+  return { file: baseName(path), name, kind: 'gpx', text: await readFileFs(path, 'utf8') };
+}
+
+// Neueste Aktivitäten von der angeschlossenen Uhr (Ordner GARMIN/Activity)
+export async function deviceActivities({ known = [], limit = 25 } = {}) {
+  const devices = await detectGarmin();
+  const out = [];
+  for (const dev of devices) {
+    const garminDir = join(dev.path, '..');
+    const act = await findChild(garminDir, 'activity');
+    if (!act) continue;
+    const files = (await list(act)).filter((f) => /\.fit$/i.test(f)).sort().reverse();
+    for (const f of files) {
+      if (out.length >= limit) break;
+      if (known.includes(f)) continue;
+      try {
+        const parsed = parseFit(await readFileFs(join(act, f)), f.replace(/\.fit$/i, ''));
+        out.push({ file: f, device: dev.label, ...parsed });
+      } catch { /* defekte Datei überspringen */ }
+    }
+  }
+  return { devices: devices.length, activities: out };
+}
