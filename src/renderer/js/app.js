@@ -624,7 +624,7 @@ function renderPlan() {
   );
   if (!tr) {
     put(box, h('div.note', $t('Noch keine Route. Klicke in die Karte, um den Startpunkt zu setzen, und dann auf dein Ziel. ')
-      + $t('Oder öffne eine GPX- bzw. FIT-Datei („⤓ GPX öffnen“).')), settingsCard());
+      + $t('Oder öffne eine GPX-, FIT- oder ZIP-Datei („⤓ Track öffnen“).')), settingsCard());
     box.scrollTop = scroll;
     return;
   }
@@ -821,9 +821,43 @@ function settingsCard() {
       h('p.muted.small', $t('Standard ist der öffentliche Server brouter.de. Wer viel plant oder ihn entlasten möchte, kann BRouter selbst betreiben und hier die Adresse eintragen (z. B. http://localhost:17777/brouter).')),
       h('input', { value: S.settings.routingUrl || '', placeholder: 'https://brouter.de/brouter', style: { width: '100%' },
         onchange: (e) => { S.settings.routingUrl = e.target.value.trim(); saveSettings(); toast($t('Routing-Server gespeichert.')); } })),
+    h('details.small', { ontoggle: (e) => { if (e.currentTarget.open) showCacheInfo(e.currentTarget.querySelector('.cache-info')); } },
+      h('summary', $t('💾 Zwischenspeicher (Karten und Höhendaten)')),
+      h('p.muted.small', $t('Bereits angesehene Karten und Höhendaten bleiben gespeichert, damit sie nicht jedes Mal neu geladen werden und auch ohne Internet funktionieren. Leeren ist jederzeit möglich: Was gebraucht wird, lädt die App neu. Touren, Ausrüstung und Einstellungen bleiben erhalten.')),
+      h('div.cache-info.small')),
     h('p.muted.small', $t('Gehzeit nach DIN 33466 (Alpenverein): 4 km/h waagrecht, 300 Höhenmeter/h bergauf, 500 Hm/h bergab – ')
       + $t('der größere Wert plus die Hälfte des kleineren. Das Tempo passt das an dich an.')),
   );
+}
+
+const fmtBytes = (b) => (b >= 1e9 ? `${fmt1(b / 1e9)} GB` : b >= 1e7 ? `${fmtInt(b / 1e6)} MB` : `${fmt1(b / 1e6)} MB`);
+
+// Größe des Zwischenspeichers anzeigen, mit Knopf zum Leeren (zweiter Klick bestätigt)
+async function showCacheInfo(el) {
+  if (!el) return;
+  el.replaceChildren(h('span.muted', $t('Wird berechnet …')));
+  let c;
+  try { c = await call('cache:info'); } catch (e) {
+    el.replaceChildren(h('span.muted', $t('Größe nicht ermittelbar: {0}', e.message)));
+    return;
+  }
+  let sure = false;
+  const btn = h('button.btn.small', { onclick: async () => {
+    if (!sure) { sure = true; btn.textContent = $t('Wirklich leeren? Offline gespeicherte Gebiete sind danach weg.'); return; }
+    btn.disabled = true;
+    try {
+      const r = await call('cache:clear');
+      toast($t('Zwischenspeicher geleert – {0} frei geworden.', fmtBytes(Math.max(0, r.freed - r.total))), 'ok');
+    } catch (e) {
+      toast($t('Leeren fehlgeschlagen: {0}', e.message), 'error');
+    }
+    showCacheInfo(el);
+  } }, $t('🗑 Zwischenspeicher leeren'));
+  el.replaceChildren();
+  put(el,
+    h('div', h('b', $t('Belegt: {0}', fmtBytes(c.total)))),
+    h('div.muted', $t('Karten {0} · Höhendaten Bayern {1} · Sonstiges {2}', fmtBytes(c.maps), fmtBytes(c.dem), fmtBytes(c.other))),
+    c.total > 0 ? h('div.row', btn, h('button.btn.small', { onclick: () => call('shell:showItem', { path: c.dir }) }, $t('📂 Ordner zeigen'))) : null);
 }
 
 function openTempo() {

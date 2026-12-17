@@ -9,6 +9,7 @@ const CHANNELS = new Set([
   'file:save', 'file:openGpx', 'print:pdf', 'shell:open', 'app:info',
   'avalanche:get', 'activities:load', 'activities:save', 'activities:files',
   'dgm1:profile', 'dgm1:slopeTile', 'offline:prefetch', 'backup:export', 'backup:read', 'backup:apply',
+  'cache:info', 'cache:clear',
 ]);
 
 const EVENTS = new Set(['offline:progress', 'dgm1:progress']);

@@ -113,6 +113,7 @@ Tours, gear and settings stay **on your computer**, as plain JSON files:
 | Linux | `~/.config/Wanderplaner/daten` | `~/.cache/wanderplaner` |
 
 *My tours → Create backup* saves everything in one file, which you can restore on another computer.
+The map cache size is shown under *⚙️ Pace, breaks & path choice → 💾 Cache*, where you can also clear it.
 
 ## Data sources and fair use
 

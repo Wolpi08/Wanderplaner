@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Limiter, fetchJson, fetchWithTimeout, sleep } from './util.js';
-import { tm } from './lang.js';
+import { tm, getLang } from './lang.js';
 
 let cacheDir = null;
 export function initServices(dir) { cacheDir = dir; }
@@ -322,7 +322,7 @@ out geom;`;
 const geoQueue = new Limiter(1);
 export async function geocode({ q }) {
   return geoQueue.run(async () => {
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=de'
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=${getLang()}`
       + '&viewbox=5.5,49.8,17.5,45.5&bounded=0'
       + `&q=${encodeURIComponent(q)}`;
     const data = await fetchJson(url, {}, 20000);

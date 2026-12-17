@@ -8,17 +8,17 @@ Wanderungen am PC planen und über Garmin Connect auf die Uhr übertragen. Koste
 
 Die Dateien für alle Systeme gibt es auf der GitHub-Seite unter **Releases**. Ausführlich mit Bildschirmmeldungen: [LIESMICH.md](LIESMICH.md#installieren).
 
-**Pop!_OS, Ubuntu, Debian, Mint:** `wanderplaner_0.5.0_amd64.deb` herunterladen (landet meist im Ordner *Downloads*), ein Terminal öffnen
+**Pop!_OS, Ubuntu, Debian, Mint:** `wanderplaner_0.5.1_amd64.deb` herunterladen (landet meist im Ordner *Downloads*), ein Terminal öffnen
 (Super-Taste, „Terminal“ tippen) und diesen Befehl einfügen:
 
 ```bash
-sudo apt install ~/Downloads/wanderplaner_0.5.0_amd64.deb
+sudo apt install ~/Downloads/wanderplaner_0.5.1_amd64.deb
 ```
 
-**Windows:** `Wanderplaner-Setup-0.5.0-windows.exe` doppelklicken. Bei „Der Computer wurde durch Windows geschützt“ auf
+**Windows:** `Wanderplaner-Setup-0.5.1-windows.exe` doppelklicken. Bei „Der Computer wurde durch Windows geschützt“ auf
 **Weitere Informationen → Trotzdem ausführen** klicken.
 
-**Mac:** `Wanderplaner-0.5.0-mac.dmg` öffnen und Wanderplaner in *Programme* ziehen. Beim ersten Start einmal unter
+**Mac:** `Wanderplaner-0.5.1-mac.dmg` öffnen und Wanderplaner in *Programme* ziehen. Beim ersten Start einmal unter
 **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen** freigeben.
 
 Eine neue Version wird genauso installiert, deine Touren bleiben erhalten.
@@ -64,6 +64,9 @@ Tipps:
 - **Windows und Mac:** Die App läuft jetzt auch dort. Daten zwischen den Systemen mitnehmen: „📂 Meine Touren“ → „💾 Datensicherung erstellen“ und auf dem anderen Computer einspielen.
 - **Eigener Routing-Server** (für Vielplaner): „⚙️ Tempo, Pausen & Wegwahl“ → „Erweitert“.
 - **Behoben:** Bei Mehrtagestouren stand die Übernachtungshütte im Zeitplan doppelt und die Tage waren durcheinander.
+- **Zwischenspeicher anzeigen und leeren** (0.5.1): „⚙️ Tempo, Pausen & Wegwahl“ → „💾 Zwischenspeicher“ zeigt, wie viel Platz Karten und Höhendaten belegen.
+  „🗑 Zwischenspeicher leeren“ löscht sie (zweimal klicken zum Bestätigen); Touren, Ausrüstung und Einstellungen bleiben erhalten.
+- **Ortssuche** liefert die Namen jetzt in der Sprache der App (0.5.1).
 
 ## Neu in Version 0.4: Ausrüstung selbst gestalten
 
@@ -126,6 +129,9 @@ Bereits angesehene Kartengebiete werden gespeichert und funktionieren auch ohne 
 | Mac | `~/Library/Application Support/Wanderplaner/daten/` | `~/Library/Caches/Wanderplaner/` |
 
 Die Daten sind normale JSON-Dateien. Einfacher geht es mit „📂 Meine Touren“ → „💾 Datensicherung erstellen“.
+
+Wie viel Platz der Zwischenspeicher belegt, steht unter „⚙️ Tempo, Pausen & Wegwahl“ → „💾 Zwischenspeicher“. Dort lässt er sich auch leeren.
+Gelöscht werden nur Karten, Höhendaten sowie gespeicherte Hütten- und Klimadaten; was gebraucht wird, lädt die App neu. Offline gespeicherte Gebiete sind danach weg.
 
 ## Deinstallieren
 

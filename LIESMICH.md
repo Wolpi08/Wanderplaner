@@ -113,6 +113,7 @@ Touren, Ausrüstung und Einstellungen bleiben **auf deinem Computer**, als norma
 | Linux | `~/.config/Wanderplaner/daten` | `~/.cache/wanderplaner` |
 
 *Meine Touren → Datensicherung erstellen* speichert alles in eine Datei, die du auch auf einem anderen Computer einspielen kannst.
+Wie viel Platz der Karten-Zwischenspeicher belegt, steht unter *⚙️ Tempo, Pausen & Wegwahl → 💾 Zwischenspeicher*. Dort lässt er sich auch leeren.
 
 ## Datenquellen und faire Nutzung
 

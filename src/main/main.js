@@ -1,5 +1,5 @@
 // Wanderplaner – Hauptprozess (Fenster, Datenzugriff, Online-Dienste)
-import { app, BrowserWindow, protocol, ipcMain, dialog, shell, Menu } from 'electron';
+import { app, BrowserWindow, protocol, ipcMain, dialog, shell, Menu, session } from 'electron';
 import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join, dirname, normalize, extname, basename } from 'node:path';
@@ -11,6 +11,7 @@ import * as storage from './storage.js';
 import * as garmin from './garmin.js';
 import { initAvalanche, avalancheReport } from './avalanche.js';
 import * as dgm1 from './dgm1.js';
+import * as cache from './cache.js';
 import { APP_VERSION } from './util.js';
 import { setLang, getLang, tm } from './lang.js';
 
@@ -192,6 +193,14 @@ function registerIpc(win) {
     const list = (await garmin.readTrackFiles(res.filePaths[0])).filter((f) => !f.error);
     if (!list.length) throw new Error(tm('In der ZIP-Datei ist keine .fit- oder .gpx-Datei.'));
     return list.sort((a, b) => (b.points?.length || b.text?.length || 0) - (a.points?.length || a.text?.length || 0))[0];
+  });
+  // Zwischenspeicher anzeigen und leeren (Touren und Einstellungen bleiben unberührt)
+  handle('cache:info', () => cache.cacheInfo(cacheRoot()));
+  handle('cache:clear', async () => {
+    const before = await cache.cacheInfo(cacheRoot());
+    await cache.clearCache(cacheRoot());
+    await session.defaultSession.clearCache().catch(() => {});
+    return { freed: before.total, ...(await cache.cacheInfo(cacheRoot())) };
   });
   handle('shell:showItem', ({ path }) => { if (typeof path === 'string' && path) shell.showItemInFolder(path); return true; });
   handle('app:setLang', ({ lang }) => { setLang(lang); return getLang(); });
