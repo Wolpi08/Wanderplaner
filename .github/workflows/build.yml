@@ -28,7 +28,7 @@ jobs:
           # Intel-Mac von GitHub (die Apple-Chip-Macs sind dort oft ausgelastet).
           # Gebaut wird trotzdem für beide: Apple-Chip und Intel (universal).
           - os: macos-15-intel
-            target: --mac dmg
+            target: --mac
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

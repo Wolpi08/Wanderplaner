@@ -25,7 +25,7 @@
     "dist": "node scripts/vendor.js && electron-builder --linux deb",
     "dist:linux": "node scripts/vendor.js && electron-builder --linux deb AppImage",
     "dist:win": "node scripts/vendor.js && electron-builder --win nsis",
-    "dist:mac": "node scripts/vendor.js && electron-builder --mac dmg"
+    "dist:mac": "node scripts/vendor.js && electron-builder --mac"
   },
   "build": {
     "appId": "de.wanderplaner.app",
