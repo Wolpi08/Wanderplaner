@@ -1,11 +1,15 @@
 # Builds Wanderplaner for Windows, macOS and Linux.
-# - Push a tag like "v0.5.0"  -> all three are built and attached to a GitHub Release.
-# - "Run workflow" button     -> test build; files appear under the run's "Artifacts".
+# - Every push to main (code changes) -> test build; files appear under the run's "Artifacts".
+# - Publishing a GitHub Release (e.g. tag "v0.5.2") -> all three are built and attached to it.
+# - "Run workflow" button -> test build on demand.
 name: Build
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths-ignore: ['**.md', 'LICENSE']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -48,7 +52,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +66,7 @@ jobs:
         run: cd dist && sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ github.event.release.tag_name }}
           files: dist/*
           body_path: .github/RELEASE_NOTES.md
           fail_on_unmatched_files: true

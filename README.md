@@ -154,7 +154,7 @@ npm start
 ```
 
 To build installers, use `npm run dist:linux`, `npm run dist:win` or `npm run dist:mac` (each on its own system).
-GitHub Actions builds all three automatically when a version tag such as `v0.5.0` is pushed (see `.github/workflows/build.yml`).
+GitHub Actions builds all three automatically: as a test on every push to `main`, and for downloads when a release (for example `v0.5.2`) is published (see `.github/workflows/build.yml`).
 
 ## License
 
