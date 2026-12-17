@@ -4,11 +4,11 @@ Wanderungen am PC planen und auf die Garmin übertragen. Kostenlos, ohne Konto u
 
 ## Installieren (Pop!_OS 24.04)
 
-1. Die Datei `wanderplaner_0.3.0_amd64.deb` herunterladen (landet meist im Ordner *Downloads*).
+1. Die Datei `wanderplaner_0.4.0_amd64.deb` herunterladen (landet meist im Ordner *Downloads*).
 2. Ein Terminal öffnen (Super-Taste, „Terminal“ tippen) und diesen Befehl einfügen:
 
    ```bash
-   sudo apt install ~/Downloads/wanderplaner_0.3.0_amd64.deb
+   sudo apt install ~/Downloads/wanderplaner_0.4.0_amd64.deb
    ```
 
 3. Fertig: **Wanderplaner** erscheint im Anwendungsmenü.
@@ -22,7 +22,7 @@ Eine neue Version wird genauso installiert, deine Touren bleiben erhalten.
 3. **Klick auf die Linie** fügt einen Zwischenpunkt ein, z. B. um eine andere Variante zu erzwingen.
 4. Rechts **Datum und Startzeit** eintragen. Dann siehst du Ankunftszeiten, Sonnenuntergang, spätesten Start und Umkehrzeit.
 5. Reiter **Wetter**: Wetter am Start, am Gipfel und am Ziel jeweils zur geplanten Uhrzeit. Darunter der „Bester Tag“-Vergleich für die nächsten 16 Tage.
-6. Reiter **Ausrüstung**: Packliste mit Vorschlägen samt Begründung, Wasserbedarf, Rucksackgewicht. „Inventar bearbeiten“ = deine eigene Ausrüstung mit Gewichten.
+6. Reiter **Ausrüstung**: Packliste mit Vorschlägen samt Begründung, Wasserbedarf, Proviant und Rucksackgewicht. Auf einen Namen klicken = Teil bearbeiten.
 7. Reiter **Garmin**: Uhr per USB anschließen, „Uhr suchen“, „An Uhr senden“. Nach dem Abstecken ist die Tour unter *Navigation → Kurse* zu finden.
 
 Tipps:
@@ -31,6 +31,20 @@ Tipps:
 - Unter **⚙️ Tempo, Pausen & Wegwahl** stellst du dein Gehtempo ein und wie schwierig die Wege sein dürfen (T1–T6, Klettersteige).
 - **Strg+Z** macht den letzten Schritt rückgängig.
 - Rechte Maustaste gedrückt halten und ziehen kippt bzw. dreht die Karte (besonders schön mit „3D“).
+
+## Neu in Version 0.4: Ausrüstung selbst gestalten
+
+- **Direkt in der Packliste bearbeiten:** Auf den Namen eines Teils klicken. Oben änderst du Name, Gewicht, Kategorie, „Immer dabei“
+  und wann es automatisch vorgeschlagen wird (z. B. „bei Regenrisiko“, „unter 5 °C“) – das gilt für alle Touren.
+  Unten stellst du Anzahl und Notiz nur für diese Tour ein. Mit ↑ ↓ änderst du die Reihenfolge.
+- **Neue Teile:** In jeder Kategorie auf **＋** klicken. Wähle „Ins Inventar“ (für alle Touren) oder „Nur für diese Tour“
+  (z. B. ein Geschenk für die Hütte). Tour-Teile sind mit „Tour“ markiert und lassen sich später mit „➜ Ins Inventar übernehmen“ dauerhaft speichern.
+- **Eigene Kategorien:** Unten „＋ Neue Kategorie“. Mit **✎** neben einer Kategorie umbenennen, verschieben oder löschen
+  (die Teile wandern dann nach „Sonstiges“). „Am Körper“ und „Aufgaben“ sind fest, weil sie anders gezählt werden.
+- **Packlisten-Vorlagen:** Karte „📋 Packlisten-Vorlagen“: aktuelle Liste unter einem Namen speichern (z. B. „Skitour“) und später mit
+  „Hinzufügen“ oder „Ersetzen“ auf eine Tour anwenden.
+- **„✓ Alle Vorschläge anhaken“** holt abgewählte Vorschläge mit einem Klick zurück.
+- Die alte Tabellenansicht gibt es weiter unter „☰ Alle Teile als Tabelle bearbeiten“.
 
 ## Neu in Version 0.3
 

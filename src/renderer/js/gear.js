@@ -116,6 +116,32 @@ export const TAG_NAMES = {
   toilette: 'Toilettenschaufel', 'viel-wasser': 'Trinkbeutel', 'huetten-route': 'Hütten-Öffnungszeiten',
 };
 
+// Wann ein Teil vorgeschlagen wird – verständlich formuliert (für den Bearbeiten-Dialog)
+export const TAG_WHEN = [
+  ['regen', 'Regenrisiko'], ['starkregen', 'viel Regen'], ['kuehl', 'unter 12 °C'], ['kalt', 'unter 5 °C'],
+  ['wind', 'starkem Wind'], ['sonne', 'starker Sonne'], ['schnee-sonne', 'Schnee in der Höhe / Gletscher (Blendung)'],
+  ['dunkel', 'Dunkelheit oder Übernachtung'], ['lang', 'langen Touren (über 5 h) und mehreren Tagen'],
+  ['stoecke', 'viel Abstieg (über 700 Hm)'], ['schnee', 'Schnee und Eis'], ['schneeschuh', 'tiefem Schnee'],
+  ['eis', 'Gletscher oder Eis im Steilgelände'], ['seil', 'Gletscher (Seilschaft)'],
+  ['lawine-notfall', 'Lawinengefahr oder Steilgelände bei Schnee'], ['lawine', 'Winterhalbjahr (Lagebericht)'],
+  ['zecken', 'Zeckenzeit in tiefen Lagen'], ['insekten', 'Sommer in tiefen Lagen'],
+  ['helm', 'Klettersteig, Steinschlag, Alpinwegen'], ['klettersteig', 'Klettersteigen'],
+  ['navigation', 'anspruchsvollen oder langen Touren'], ['abgelegen', 'abgelegenen oder alpinen Touren'],
+  ['uebernachtung', 'jeder Übernachtung'], ['huette', 'Hüttenübernachtung'], ['winterraum-info', 'Winterraum'],
+  ['schlafsack', 'Winterraum oder Biwak'], ['biwak', 'Biwak / Zelt'], ['kocher', 'Selbstversorgung'],
+  ['hygiene', 'langen und mehrtägigen Touren'], ['toilette', 'Touren ohne Toilette unterwegs'],
+  ['viel-wasser', 'viel Wasser zu tragen'], ['huetten-route', 'Hütten in der Nebensaison'],
+];
+export const LOCKED_CATS = ['Am Körper', 'Aufgaben'];
+
+// Kategorienliste: gespeicherte Reihenfolge plus alle, die im Inventar vorkommen
+export function categoryList(saved, gear) {
+  const list = Array.isArray(saved) && saved.length ? [...saved] : [...CATEGORIES];
+  for (const c of LOCKED_CATS) if (!list.includes(c)) list.push(c);
+  for (const it of gear) if (it.cat && !list.includes(it.cat)) list.push(it.cat);
+  return list;
+}
+
 export function gasAdvice(t) {
   if (t == null || !Number.isFinite(t)) return 'Schraubkartusche (Butan/Propan)';
   if (t >= 5) return `normale Schraubkartusche (Butan/Propan) reicht bei ${fmtInt(t)} °C`;
@@ -309,63 +335,194 @@ export function waterPlan(ctx, gap) {
   return { rate, total, carry, carryH, hot };
 }
 
-// ----------------------------------------------------------------- Packliste darstellen
-export function renderGear(box, { gear, tourGear, evalRes, water, food, extraCards = [], onToggle, onEditInventory, onAddMissing }) {
+// ----------------------------------------------------------------- Packliste darstellen und bearbeiten
+let openEd = null; // welcher Bearbeiten-Bereich offen ist: { type: 'item'|'extra'|'new'|'cat'|'newcat', id }
+
+const qtyText = (q) => (q > 1 ? `${q}× ` : '');
+
+function tagChecks(tags) {
+  const box = h('div.tag-grid');
+  for (const [tag, label] of TAG_WHEN) {
+    box.append(h('label.check.small', h('input', { type: 'checkbox', checked: tags.includes(tag), value: tag }), label));
+  }
+  return box;
+}
+const readTags = (box, old) => {
+  const known = new Set(TAG_WHEN.map(([t]) => t));
+  const checked = [...box.querySelectorAll('input:checked')].map((i) => i.value);
+  return [...(old || []).filter((t) => !known.has(t)), ...checked];
+};
+
+function itemEditor(it, sel, o) {
+  const draft = { name: it.name, cat: it.cat, g: it.g || 0, always: !!it.always };
+  const tags = tagChecks(it.tags || []);
+  const qty = sel?.qty ?? it.qty ?? 1;
+  const nameIn = h('input', { value: draft.name, oninput: (e) => { draft.name = e.target.value; } });
+  return h('div.gear-editor',
+    h('div.ed-title', 'Im Inventar – gilt für alle Touren'),
+    h('div.row',
+      h('label.field', h('span', 'Name'), nameIn),
+      h('label.field.narrow', h('span', 'Gewicht (g)'), h('input', { type: 'number', min: 0, step: 10, value: draft.g, disabled: it.id === 'proviant', oninput: (e) => { draft.g = Number(e.target.value) || 0; } }))),
+    h('div.row',
+      h('label.field', h('span', 'Kategorie'), h('select', { onchange: (e) => { draft.cat = e.target.value; } },
+        o.categories.map((c) => h('option', { value: c, selected: c === draft.cat }, c)))),
+      h('label.check', h('input', { type: 'checkbox', checked: draft.always, onchange: (e) => { draft.always = e.target.checked; } }), 'Immer dabei')),
+    it.cat === 'Aufgaben' ? null : h('details.ed-tags', { open: (it.tags || []).some((t) => TAG_WHEN.some(([k]) => k === t)) },
+      h('summary.small', 'Automatisch vorschlagen bei …'), tags),
+    h('div.ed-title', 'Nur für diese Tour'),
+    h('div.row',
+      h('label.field.narrow', h('span', 'Anzahl'), h('input.ed-qty', { type: 'number', min: 1, step: 1, value: qty })),
+      h('label.field', h('span', 'Notiz'), h('input.ed-note', { value: sel?.note || '', placeholder: 'z. B. Akku laden, frische Batterien' }))),
+    h('div.row.ed-buttons',
+      h('button.btn.small', { title: 'Nach oben', onclick: () => o.ops.moveItem(it.id, -1) }, '↑'),
+      h('button.btn.small', { title: 'Nach unten', onclick: () => o.ops.moveItem(it.id, 1) }, '↓'),
+      h('span.spacer'),
+      h('button.btn.small.danger', { onclick: (e) => {
+        if (e.target.dataset.sure) { openEd = null; o.ops.deleteItem(it.id); return; }
+        e.target.dataset.sure = '1'; e.target.textContent = 'Wirklich aus dem Inventar löschen?';
+      } }, '🗑 Löschen'),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
+      h('button.btn.small.primary', { onclick: (e) => {
+        const ed = e.target.closest('.gear-editor');
+        if (!draft.name.trim()) { nameIn.focus(); return; }
+        openEd = null;
+        o.ops.updateItem(it.id, { ...draft, name: draft.name.trim(), tags: readTags(tags, it.tags) },
+          { qty: Math.max(1, Number(ed.querySelector('.ed-qty').value) || 1), note: ed.querySelector('.ed-note').value.trim() });
+      } }, 'Speichern')));
+}
+
+function extraEditor(x, o) {
+  const draft = { name: x.name, cat: x.cat, g: x.g || 0, qty: x.qty || 1, note: x.note || '' };
+  return h('div.gear-editor',
+    h('div.ed-title', 'Nur für diese Tour'),
+    h('div.row',
+      h('label.field', h('span', 'Name'), h('input', { value: draft.name, oninput: (e) => { draft.name = e.target.value; } })),
+      h('label.field.narrow', h('span', 'Gewicht (g)'), h('input', { type: 'number', min: 0, step: 10, value: draft.g, oninput: (e) => { draft.g = Number(e.target.value) || 0; } }))),
+    h('div.row',
+      h('label.field', h('span', 'Kategorie'), h('select', { onchange: (e) => { draft.cat = e.target.value; } },
+        o.categories.map((c) => h('option', { value: c, selected: c === draft.cat }, c)))),
+      h('label.field.narrow', h('span', 'Anzahl'), h('input', { type: 'number', min: 1, value: draft.qty, oninput: (e) => { draft.qty = Math.max(1, Number(e.target.value) || 1); } }))),
+    h('label.field', h('span', 'Notiz'), h('input', { value: draft.note, oninput: (e) => { draft.note = e.target.value; } })),
+    h('div.row.ed-buttons',
+      h('button.btn.small', { title: 'Dauerhaft ins Inventar übernehmen', onclick: () => { openEd = null; o.ops.extraToInventory(x.id, draft); } }, '➜ Ins Inventar übernehmen'),
+      h('span.spacer'),
+      h('button.btn.small.danger', { onclick: () => { openEd = null; o.ops.deleteExtra(x.id); } }, '🗑 Entfernen'),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
+      h('button.btn.small.primary', { onclick: () => { if (!draft.name.trim()) return; openEd = null; o.ops.updateExtra(x.id, { ...draft, name: draft.name.trim() }); } }, 'Speichern')));
+}
+
+function newItemEditor(cat, o) {
+  const draft = { name: '', g: 0, qty: 1, note: '', scope: cat === 'Aufgaben' ? 'inv' : 'inv', always: false };
+  const tags = tagChecks([]);
+  const nameIn = h('input', { placeholder: cat === 'Aufgaben' ? 'z. B. Hüttenschuhe einpacken' : 'z. B. Sitzkissen', oninput: (e) => { draft.name = e.target.value; } });
+  setTimeout(() => nameIn.focus(), 0);
+  return h('div.gear-editor',
+    h('div.ed-title', `Neu in „${cat}“`),
+    h('div.row',
+      h('label.field', h('span', 'Name'), nameIn),
+      cat === 'Aufgaben' ? null : h('label.field.narrow', h('span', 'Gewicht (g)'), h('input', { type: 'number', min: 0, step: 10, value: 0, oninput: (e) => { draft.g = Number(e.target.value) || 0; } })),
+      h('label.field.narrow', h('span', 'Anzahl'), h('input', { type: 'number', min: 1, value: 1, oninput: (e) => { draft.qty = Math.max(1, Number(e.target.value) || 1); } }))),
+    h('div.row.scope',
+      h('label.check', h('input', { type: 'radio', name: 'scope', checked: true, onchange: () => { draft.scope = 'inv'; } }), 'Ins Inventar (für alle Touren)'),
+      h('label.check', h('input', { type: 'radio', name: 'scope', onchange: () => { draft.scope = 'tour'; } }), 'Nur für diese Tour')),
+    h('label.check', h('input', { type: 'checkbox', onchange: (e) => { draft.always = e.target.checked; } }), 'Immer dabei (nur bei Inventar)'),
+    cat === 'Aufgaben' ? null : h('details.ed-tags', h('summary.small', 'Automatisch vorschlagen bei … (nur bei Inventar)'), tags),
+    h('div.row.ed-buttons', h('span.spacer'),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
+      h('button.btn.small.primary', { onclick: () => {
+        if (!draft.name.trim()) { nameIn.focus(); return; }
+        openEd = null;
+        const base = { name: draft.name.trim(), cat, g: draft.g, qty: draft.qty, note: draft.note };
+        if (draft.scope === 'tour') o.ops.addExtra(base);
+        else o.ops.addItem({ ...base, always: draft.always, tags: readTags(tags, []) });
+      } }, 'Hinzufügen')));
+}
+
+function categoryEditor(cat, o, isNew = false) {
+  let name = isNew ? '' : cat;
+  const input = h('input', { value: name, placeholder: 'z. B. Fotoausrüstung', oninput: (e) => { name = e.target.value; } });
+  setTimeout(() => input.focus(), 0);
+  return h('div.gear-editor',
+    h('div.ed-title', isNew ? 'Neue Kategorie' : `Kategorie „${cat}“`),
+    h('label.field', h('span', 'Name'), input),
+    h('div.row.ed-buttons',
+      isNew ? null : h('button.btn.small', { title: 'Nach oben', onclick: () => o.ops.moveCategory(cat, -1) }, '↑'),
+      isNew ? null : h('button.btn.small', { title: 'Nach unten', onclick: () => o.ops.moveCategory(cat, 1) }, '↓'),
+      h('span.spacer'),
+      isNew ? null : h('button.btn.small.danger', { onclick: (e) => {
+        if (e.target.dataset.sure) { openEd = null; o.ops.deleteCategory(cat); return; }
+        e.target.dataset.sure = '1'; e.target.textContent = 'Löschen? Teile wandern nach „Sonstiges“';
+      } }, '🗑 Löschen'),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
+      h('button.btn.small.primary', { onclick: () => {
+        const n = name.trim();
+        if (!n) { input.focus(); return; }
+        openEd = null;
+        if (isNew) o.ops.addCategory(n); else o.ops.renameCategory(cat, n);
+      } }, isNew ? 'Anlegen' : 'Speichern')));
+}
+
+function templatesCard(o) {
+  let name = '';
+  const t = o.templates || [];
+  return h(`details.card.templates${openEd?.type === 'tpl' ? '' : ''}`, { open: openEd?.type === 'tpl' },
+    h('summary', { onclick: () => { openEd = openEd?.type === 'tpl' ? null : { type: 'tpl' }; } }, `📋 Packlisten-Vorlagen${t.length ? ` (${t.length})` : ''}`),
+    h('p.muted.small', 'Speichere die aktuelle Packliste als Vorlage (z. B. „Skitour“, „Klettersteig“, „Hüttentour“) und wende sie später mit einem Klick an. '
+      + '„Hinzufügen“ hakt die Teile der Vorlage zusätzlich an, „Ersetzen“ macht die Liste genau wie die Vorlage.'),
+    t.length ? h('div.tpl-list', t.map((x) => h('div.tpl-row',
+      h('span', h('b', x.name), h('span.small.muted', ` ${x.items.length + (x.extras?.length || 0)} Teile`)),
+      h('button.btn.small', { onclick: () => o.ops.applyTemplate(x.id, 'add') }, 'Hinzufügen'),
+      h('button.btn.small', { onclick: () => o.ops.applyTemplate(x.id, 'replace') }, 'Ersetzen'),
+      h('button.btn.small.danger', { title: 'Vorlage löschen', onclick: () => o.ops.deleteTemplate(x.id) }, '✕')))) : null,
+    h('div.row',
+      h('label.field', h('span', 'Name der neuen Vorlage'), h('input', { placeholder: 'z. B. Skitour', oninput: (e) => { name = e.target.value; } })),
+      h('button.btn.small.primary', { onclick: () => { if (name.trim()) o.ops.saveTemplate(name.trim()); } }, 'Aktuelle Liste speichern')));
+}
+
+export function renderGear(box, o) {
+  const { gear, tourGear, evalRes, water, food, extraCards = [] } = o;
   box.replaceChildren();
   const sel = tourGear.selected || {};
-  const isOn = (it) => (sel[it.id] !== undefined ? sel[it.id].on : it.always || evalRes?.suggested.has(it.id));
+  const extras = tourGear.extra || [];
+  const isOn = (it) => (sel[it.id]?.on !== undefined ? sel[it.id].on : it.always || evalRes?.suggested.has(it.id));
   const isPacked = (it) => !!sel[it.id]?.packed;
+  const qtyOf = (it) => sel[it.id]?.qty ?? it.qty ?? 1;
 
   if (evalRes) {
     const sugg = gear.filter((it) => evalRes.suggested.has(it.id));
+    const off = sugg.filter((it) => !isOn(it));
     if (sugg.length || evalRes.missing.length) {
       const list = h('div.sugg-list');
-      for (const it of sugg) put(list, h('div.sugg', h('span.sugg-name', it.name), h('span.sugg-why', evalRes.suggested.get(it.id))));
+      for (const it of sugg) put(list, h(`div.sugg${isOn(it) ? '' : '.off'}`, h('span.sugg-name', it.name, isOn(it) ? '' : h('span.muted.small', ' (nicht angehakt)')), h('span.sugg-why', evalRes.suggested.get(it.id))));
       put(box, h('details.card', { open: true },
         h('summary', `💡 Vorschläge für diese Tour (${sugg.length})`),
         h('p.muted.small', 'Diese Teile sind automatisch in der Packliste angehakt – mit Begründung. Du kannst sie jederzeit abwählen.'),
+        off.length ? h('button.btn.small', { onclick: () => o.ops.checkSuggested() }, `✓ Alle Vorschläge anhaken (${off.length})`) : null,
         list,
         evalRes.missing.length ? h('div.missing',
           h('b.small', 'Nicht in deinem Inventar:'),
-          evalRes.missing.map((m) => h('div.sugg', h('span.sugg-name', m.name), h('span.sugg-why', m.why))),
-          h('button.btn.small', { onclick: onAddMissing }, 'Inventar ergänzen')) : null));
+          evalRes.missing.map((m) => h('div.sugg', h('span.sugg-name', m.name), h('span.sugg-why', m.why)))) : null));
     }
   }
-
   if (water) {
     put(box, h('div.card.water',
       h('b', `💧 Wasser: ${fmt1(water.carry)} l mitnehmen`),
       h('div.small', `Bedarf ca. ${fmt1(water.rate)} l pro Stunde (bis ${fmtInt(water.hot)} °C), pro Tag ca. ${fmt1(water.total)} l. `
         + (water.gapText || ''))));
   }
-  put(box, extraCards);
+  put(box, extraCards, templatesCard(o));
 
-  // Liste nach Kategorien
+  // Gewichte
   let total = 0; let worn = 0; let count = 0; let packed = 0;
-  const groups = new Map();
   for (const it of gear) {
-    if (!groups.has(it.cat)) groups.set(it.cat, []);
-    groups.get(it.cat).push(it);
+    if (!isOn(it)) continue;
+    count++; if (isPacked(it)) packed++;
+    if (it.cat === 'Aufgaben' || (food && it.id === 'proviant')) continue;
+    if (it.cat === 'Am Körper') worn += (it.g || 0) * qtyOf(it); else total += (it.g || 0) * qtyOf(it);
   }
-  const listBox = h('div.gear-list');
-  for (const cat of [...CATEGORIES.filter((c) => groups.has(c)), ...[...groups.keys()].filter((c) => !CATEGORIES.includes(c))]) {
-    const rows = groups.get(cat).map((it) => {
-      const on = isOn(it);
-      if (on && it.cat !== 'Aufgaben' && !(food && it.id === 'proviant')) {
-        if (it.cat === 'Am Körper') worn += it.g || 0; else total += it.g || 0;
-      }
-      if (on) { count++; if (isPacked(it)) packed++; }
-      const why = evalRes?.suggested.get(it.id);
-      return h(`div.gear-row${on ? '.on' : ''}${isPacked(it) ? '.packed' : ''}`,
-        h('label.g-on', { title: 'Für diese Tour mitnehmen' },
-          h('input', { type: 'checkbox', checked: on, onchange: (e) => onToggle(it.id, 'on', e.target.checked) })),
-        h('span.g-name', it.name, why && on ? h('span.g-why', ` – ${why}`) : null),
-        h('span.g-w', it.id === 'proviant' && food ? `${fmtInt(food.weightKg * 1000)} g` : it.g ? `${fmtInt(it.g)} g` : ''),
-        on ? h('label.g-packed', { title: 'Eingepackt / erledigt' },
-          h('input', { type: 'checkbox', checked: isPacked(it), onchange: (e) => onToggle(it.id, 'packed', e.target.checked) }),
-          h('span', it.cat === 'Aufgaben' ? 'erledigt' : 'gepackt')) : h('span'));
-    });
-    put(listBox, h('div.gear-cat', h('h4', cat), rows));
+  for (const x of extras) {
+    count++; if (x.packed) packed++;
+    if (x.cat === 'Am Körper') worn += (x.g || 0) * (x.qty || 1); else if (x.cat !== 'Aufgaben') total += (x.g || 0) * (x.qty || 1);
   }
   const waterKg = water ? water.carry : 0;
   const foodKg = food ? food.weightKg : 0;
@@ -376,45 +533,90 @@ export function renderGear(box, { gear, tourGear, evalRes, water, food, extraCar
       h('div', h('span.muted', 'Gesamt auf dem Rücken'), h('b.big', `${fmt1(total / 1000 + waterKg + foodKg)} kg`)),
       h('div', h('span.muted', 'Am Körper'), h('b', `${fmt1(worn / 1000)} kg`)),
       h('div', h('span.muted', 'Abgehakt'), h('b', `${packed} / ${count}`))),
-    h('div.row', h('button.btn.small', { onclick: onEditInventory }, '✎ Inventar bearbeiten')),
-    h('p.muted.small', 'Linkes Kästchen: kommt mit. Rechts: schon eingepackt bzw. erledigt.'),
-    listBox,
-  );
-  return { packKg: total / 1000 };
+    h('p.muted.small', 'Linkes Kästchen: kommt mit. Rechts: schon eingepackt bzw. erledigt. Auf einen Namen klicken zum Bearbeiten.'));
+
+  // Liste nach Kategorien
+  const listBox = h('div.gear-list');
+  for (const cat of o.categories) {
+    const items = gear.filter((it) => it.cat === cat);
+    const ex = extras.filter((x) => x.cat === cat);
+    const locked = LOCKED_CATS.includes(cat);
+    const head = h('div.cat-head',
+      h('h4', cat),
+      h('span.cat-tools',
+        h('button.btn.tiny', { title: 'Neues Teil in dieser Kategorie', onclick: () => { openEd = { type: 'new', id: cat }; o.ops.rerender(); } }, '＋'),
+        locked ? null : h('button.btn.tiny', { title: 'Kategorie umbenennen, verschieben oder löschen', onclick: () => { openEd = { type: 'cat', id: cat }; o.ops.rerender(); } }, '✎')));
+    const rows = [];
+    if (openEd?.type === 'cat' && openEd.id === cat) rows.push(categoryEditor(cat, o));
+    if (openEd?.type === 'new' && openEd.id === cat) rows.push(newItemEditor(cat, o));
+    for (const it of items) {
+      const on = isOn(it);
+      const why = evalRes?.suggested.get(it.id);
+      const q = qtyOf(it);
+      const note = sel[it.id]?.note;
+      const weight = it.id === 'proviant' && food ? food.weightKg * 1000 : (it.g || 0) * q;
+      rows.push(h(`div.gear-row${on ? '.on' : ''}${isPacked(it) ? '.packed' : ''}`,
+        h('label.g-on', { title: 'Für diese Tour mitnehmen' },
+          h('input', { type: 'checkbox', checked: on, onchange: (e) => o.onToggle(it.id, 'on', e.target.checked) })),
+        h('span.g-name', { title: 'Klicken zum Bearbeiten', onclick: () => { openEd = { type: 'item', id: it.id }; o.ops.rerender(); } },
+          qtyText(q), it.name, why && on ? h('span.g-why', ` – ${why}`) : null, note ? h('span.g-note', ` · ${note}`) : null),
+        h('span.g-w', weight ? `${fmtInt(weight)} g` : ''),
+        on ? h('label.g-packed', { title: 'Eingepackt / erledigt' },
+          h('input', { type: 'checkbox', checked: isPacked(it), onchange: (e) => o.onToggle(it.id, 'packed', e.target.checked) }),
+          h('span', it.cat === 'Aufgaben' ? 'erledigt' : 'gepackt')) : h('span')));
+      if (openEd?.type === 'item' && openEd.id === it.id) rows.push(itemEditor(it, sel[it.id], o));
+    }
+    for (const x of ex) {
+      rows.push(h(`div.gear-row.on.extra${x.packed ? '.packed' : ''}`,
+        h('span.g-on', h('span.badge', { title: 'Nur für diese Tour' }, 'Tour')),
+        h('span.g-name', { title: 'Klicken zum Bearbeiten', onclick: () => { openEd = { type: 'extra', id: x.id }; o.ops.rerender(); } },
+          qtyText(x.qty || 1), x.name, x.note ? h('span.g-note', ` · ${x.note}`) : null),
+        h('span.g-w', x.g ? `${fmtInt(x.g * (x.qty || 1))} g` : ''),
+        h('label.g-packed', h('input', { type: 'checkbox', checked: !!x.packed, onchange: (e) => o.ops.updateExtra(x.id, { packed: e.target.checked }) }),
+          h('span', cat === 'Aufgaben' ? 'erledigt' : 'gepackt'))));
+      if (openEd?.type === 'extra' && openEd.id === x.id) rows.push(extraEditor(x, o));
+    }
+    if (!items.length && !ex.length && !rows.length) rows.push(h('p.muted.small', 'Noch leer – mit ＋ ein Teil hinzufügen.'));
+    put(listBox, h('div.gear-cat', head, rows));
+  }
+  put(box, listBox,
+    openEd?.type === 'newcat' ? categoryEditor('', o, true) : null,
+    h('div.row',
+      h('button.btn.small', { onclick: () => { openEd = { type: 'newcat' }; o.ops.rerender(); } }, '＋ Neue Kategorie'),
+      h('button.btn.small', { onclick: o.onEditInventory }, '☰ Alle Teile als Tabelle bearbeiten')));
 }
+
+export function resetGearEditor() { openEd = null; }
 
 // Rucksackgewicht der angehakten Teile (für die Kalorienschätzung)
 export function packWeightKg(gear, tourGear, evalRes) {
   const sel = tourGear.selected || {};
   let g = 0;
   for (const it of gear) {
-    const on = sel[it.id] !== undefined ? sel[it.id].on : it.always || evalRes?.suggested.has(it.id);
-    if (on && it.cat !== 'Aufgaben' && it.cat !== 'Am Körper') g += it.g || 0;
+    const on = sel[it.id]?.on !== undefined ? sel[it.id].on : it.always || evalRes?.suggested.has(it.id);
+    if (on && it.cat !== 'Aufgaben' && it.cat !== 'Am Körper') g += (it.g || 0) * (sel[it.id]?.qty ?? it.qty ?? 1);
   }
+  for (const x of tourGear.extra || []) if (x.cat !== 'Aufgaben' && x.cat !== 'Am Körper') g += (x.g || 0) * (x.qty || 1);
   return g / 1000;
 }
 
-// ----------------------------------------------------------------- Inventar bearbeiten (Dialog)
-export function inventoryEditor(gear) {
+// ----------------------------------------------------------------- Alle Teile als Tabelle (Dialog)
+export function inventoryEditor(gear, categories = CATEGORIES) {
   const items = gear.map((g) => ({ ...g, tags: [...(g.tags || [])] }));
-  const allTags = [...new Set(DEFAULT_GEAR.flatMap((g) => g.tags))].sort();
   const body = h('div.inv');
   const render = () => {
     body.replaceChildren(
-      h('p.muted.small', 'Gewicht in Gramm. „Immer“ = kommt bei jeder Tour auf die Liste. '
-        + 'Stichwörter verbinden ein Teil mit den Vorschlagsregeln: '),
-      h('p.muted.small', allTags.map((t) => `${t} (${TAG_NAMES[t] || t})`).join(' · ')),
+      h('p.muted.small', 'Schnelles Bearbeiten vieler Teile auf einmal. Gewicht in Gramm. „Immer“ = kommt bei jeder Tour auf die Liste. '
+        + 'Wann ein Teil vorgeschlagen wird, stellst du am einfachsten in der Packliste ein (auf den Namen klicken).'),
       h('table.inv-table',
-        h('tr', h('th', 'Name'), h('th', 'Kategorie'), h('th', 'Gramm'), h('th', 'Stichwörter'), h('th', 'Immer'), h('th', '')),
+        h('tr', h('th', 'Name'), h('th', 'Kategorie'), h('th', 'Gramm'), h('th', 'Immer'), h('th', '')),
         items.map((it, i) => h('tr',
           h('td', h('input', { value: it.name, oninput: (e) => { it.name = e.target.value; } })),
           h('td', h('select', { onchange: (e) => { it.cat = e.target.value; } },
-            CATEGORIES.map((c) => h('option', { value: c, selected: c === it.cat }, c)))),
+            categories.map((c) => h('option', { value: c, selected: c === it.cat }, c)))),
           h('td', h('input.num', { type: 'number', min: 0, step: 10, value: it.g, oninput: (e) => { it.g = Number(e.target.value) || 0; } })),
-          h('td', h('input', { value: it.tags.join(', '), list: 'gear-tags', oninput: (e) => { it.tags = e.target.value.split(',').map((s) => s.trim()).filter(Boolean); } })),
           h('td.c', h('input', { type: 'checkbox', checked: it.always, onchange: (e) => { it.always = e.target.checked; } })),
           h('td', h('button.btn.small.danger', { title: 'Entfernen', onclick: () => { items.splice(i, 1); render(); } }, '✕'))))),
-      h('datalist', { id: 'gear-tags' }, allTags.map((t) => h('option', { value: t }))),
       h('div.row',
         h('button.btn', { onclick: () => { items.push({ id: uid(), name: 'Neues Teil', cat: 'Sonstiges', g: 0, tags: [], always: false }); render(); body.querySelector('tr:last-child input')?.focus(); } }, '+ Teil hinzufügen'),
         h('button.btn', { onclick: () => {

@@ -291,3 +291,30 @@ tr.day-head td { background: #efeaf8; color: #4b3f8f; font-weight: 700; font-siz
 .bail-gap { font-size: 12.5px; margin-top: 6px; }
 .offline-card .progress { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; margin: 6px 0; }
 .offline-card .progress i { display: block; height: 100%; background: var(--green); width: 0; transition: width .3s; }
+
+/* ------------------------------------------------ Version 0.4: Packliste bearbeiten */
+.btn.tiny { padding: 0 7px; font-size: 12px; line-height: 20px; }
+.cat-head { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.cat-head h4 { margin: 4px 0; }
+.cat-tools { display: flex; gap: 4px; opacity: .55; transition: opacity .15s; }
+.gear-cat:hover .cat-tools { opacity: 1; }
+.gear-row .g-name { cursor: pointer; }
+.gear-row .g-name:hover { text-decoration: underline dotted; }
+.g-note { font-size: 11.5px; color: #4b6b9a; }
+.gear-row.extra { background: #f6f3fb; border-radius: 5px; }
+.badge { display: inline-block; font-size: 9.5px; font-weight: 700; background: #4b3f8f; color: #fff; border-radius: 4px; padding: 1px 3px; }
+.gear-editor { background: #fff; border: 1px solid #cfd6e6; border-left: 4px solid var(--navy); border-radius: 8px; padding: 8px 10px; margin: 4px 0 10px; }
+.gear-editor .row { margin: 5px 0; align-items: flex-end; }
+.gear-editor .field.narrow { flex: 0 0 90px; }
+.gear-editor .check { margin: 3px 0; }
+.ed-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 4px; }
+.ed-tags summary { cursor: pointer; margin: 4px 0; color: var(--navy); }
+.tag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.tag-grid .check { margin: 2px 0; align-items: flex-start; }
+.ed-buttons { gap: 5px; align-items: center !important; }
+.ed-buttons .spacer { flex: 1; }
+.row.scope { gap: 14px; }
+.sugg.off .sugg-name { color: var(--muted); }
+.tpl-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.tpl-row { display: flex; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid #f0ece3; }
+.tpl-row > span { flex: 1; }

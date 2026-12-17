@@ -10,7 +10,7 @@ import { analyse, nearestIndex, markGlaciers, specialSections, steepRuns } from 
 import { applySchedule, stageSun, stays as stayList, STAYS } from './stages.js';
 import { weatherPoints, loadWeather, renderWeather, loadBestDays, renderBestDays } from './weather.js';
 import { loadPois, waterGap, poiPopup, bailouts } from './pois.js';
-import { DEFAULT_GEAR, GEAR_VERSION, migrateGear, buildContext, evaluate, waterPlan, renderGear, inventoryEditor, packWeightKg } from './gear.js';
+import { DEFAULT_GEAR, GEAR_VERSION, migrateGear, buildContext, evaluate, waterPlan, renderGear, inventoryEditor, packWeightKg, categoryList, LOCKED_CATS, resetGearEditor } from './gear.js';
 import { foodPlan, renderFood } from './food.js';
 import { coursePoints, buildGpx, buildFit, parseGpx, fullRange, stageRange } from './export.js';
 import { loadAvalanche, renderAvalanche, relevantLevel, LEVELS } from './avalanche.js';
@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   base: 'otm', hiking: true, hillshade: false, terrain3d: false, slope: false, center: [11.05, 47.45], zoom: 10,
   tempo: 1, pausePerHour: 10, sacLimit: 3, ferrata: -1, startTime: '08:00', newMode: 'route',
   person: '', phone: '', contact: '', bodyKg: 75, gearVersion: 0, tempoLearned: false, precise: true,
+  gearCategories: null, gearTemplates: [],
 };
 
 const S = {
@@ -873,24 +874,162 @@ function renderGearTab() {
   }
   renderGear(box, {
     gear: S.gear, tourGear: T.gear, evalRes, water, food, extraCards: extra,
+    categories: categoryList(S.settings.gearCategories, S.gear), templates: S.settings.gearTemplates || [],
     onToggle: (id, key, value) => {
       const sel = T.gear.selected;
       const it = S.gear.find((g) => g.id === id);
       const currentOn = sel[id]?.on ?? (it.always || evalRes?.suggested.has(id));
-      sel[id] = { on: currentOn, packed: !!sel[id]?.packed, [key]: value };
+      sel[id] = { ...sel[id], on: currentOn, packed: !!sel[id]?.packed, [key]: value };
       if (key === 'on' && !value) sel[id].packed = false;
       saveSoon();
       renderGearTab();
     },
     onEditInventory: openInventory,
     onAddMissing: openInventory,
+    ops: gearOps(evalRes),
   });
   if (!S.track) box.prepend(h('div.note', 'Plane eine Route, dann schlage ich passende Ausrüstung und Proviant vor – je nach Wetter, Jahreszeit, Höhe, Gelände und Übernachtung.'));
   box.scrollTop = scroll;
 }
 
+// Änderungen an Inventar, Kategorien, Tour-Extras und Vorlagen
+function gearOps(evalRes) {
+  const T = S.tour;
+  const sel = () => T.gear.selected;
+  const cats = () => categoryList(S.settings.gearCategories, S.gear);
+  const saveGear = () => call('gear:save', S.gear).catch((e) => toast(`Speichern fehlgeschlagen: ${e.message}`, 'error'));
+  const done = (what) => { if (what?.gear) saveGear(); if (what?.settings) saveSettings(); if (what?.tour) saveSoon(); renderGearTab(); };
+  const isOn = (it) => (sel()[it.id]?.on !== undefined ? sel()[it.id].on : it.always || evalRes?.suggested.has(it.id));
+  return {
+    rerender: () => renderGearTab(),
+    updateItem(id, patch, tourPatch) {
+      const it = S.gear.find((g) => g.id === id);
+      if (!it) return;
+      Object.assign(it, patch);
+      if (tourPatch) sel()[id] = { ...sel()[id], on: isOn(it), ...tourPatch };
+      done({ gear: true, tour: !!tourPatch });
+    },
+    deleteItem(id) {
+      S.gear = S.gear.filter((g) => g.id !== id);
+      delete sel()[id];
+      done({ gear: true, tour: true });
+      toast('Teil aus dem Inventar gelöscht.');
+    },
+    addItem(item) {
+      const id = uid();
+      S.gear.push({ id, name: item.name, cat: item.cat, g: item.g || 0, tags: item.tags || [], always: !!item.always });
+      sel()[id] = { on: true, packed: false, qty: item.qty || 1, note: item.note || '' };
+      done({ gear: true, tour: true });
+    },
+    moveItem(id, dir) {
+      const i = S.gear.findIndex((g) => g.id === id);
+      if (i < 0) return;
+      const cat = S.gear[i].cat;
+      let j = i + dir;
+      while (j >= 0 && j < S.gear.length && S.gear[j].cat !== cat) j += dir;
+      if (j < 0 || j >= S.gear.length) return;
+      [S.gear[i], S.gear[j]] = [S.gear[j], S.gear[i]];
+      done({ gear: true });
+    },
+    addExtra(x) {
+      T.gear.extra ||= [];
+      T.gear.extra.push({ id: uid(), name: x.name, cat: x.cat, g: x.g || 0, qty: x.qty || 1, note: x.note || '', packed: false });
+      done({ tour: true });
+    },
+    updateExtra(id, patch) {
+      const x = (T.gear.extra || []).find((e) => e.id === id);
+      if (x) Object.assign(x, patch);
+      done({ tour: true });
+    },
+    deleteExtra(id) {
+      T.gear.extra = (T.gear.extra || []).filter((e) => e.id !== id);
+      done({ tour: true });
+    },
+    extraToInventory(id, draft) {
+      const x = (T.gear.extra || []).find((e) => e.id === id);
+      if (!x) return;
+      const nid = uid();
+      S.gear.push({ id: nid, name: draft.name || x.name, cat: draft.cat || x.cat, g: draft.g ?? x.g, tags: [], always: false });
+      sel()[nid] = { on: true, packed: !!x.packed, qty: draft.qty || x.qty || 1, note: draft.note ?? x.note };
+      T.gear.extra = T.gear.extra.filter((e) => e.id !== id);
+      done({ gear: true, tour: true });
+      toast(`„${draft.name || x.name}“ ist jetzt im Inventar.`, 'ok');
+    },
+    addCategory(name) {
+      const list = cats();
+      if (list.includes(name)) { toast('Diese Kategorie gibt es schon.'); return; }
+      const before = list.indexOf('Aufgaben');
+      list.splice(before >= 0 ? before : list.length, 0, name);
+      S.settings.gearCategories = list;
+      done({ settings: true });
+    },
+    renameCategory(oldName, name) {
+      if (oldName === name) { renderGearTab(); return; }
+      const list = cats();
+      if (list.includes(name)) { toast('Diese Kategorie gibt es schon.'); return; }
+      S.settings.gearCategories = list.map((c) => (c === oldName ? name : c));
+      for (const g of S.gear) if (g.cat === oldName) g.cat = name;
+      for (const x of T.gear.extra || []) if (x.cat === oldName) x.cat = name;
+      done({ gear: true, settings: true, tour: true });
+    },
+    deleteCategory(name) {
+      if (LOCKED_CATS.includes(name)) return;
+      const list = cats().filter((c) => c !== name);
+      const target = list.includes('Sonstiges') ? 'Sonstiges' : list.find((c) => !LOCKED_CATS.includes(c)) || 'Sonstiges';
+      if (!list.includes(target)) list.splice(Math.max(0, list.indexOf('Aufgaben')), 0, target);
+      for (const g of S.gear) if (g.cat === name) g.cat = target;
+      for (const x of T.gear.extra || []) if (x.cat === name) x.cat = target;
+      S.settings.gearCategories = list;
+      done({ gear: true, settings: true, tour: true });
+    },
+    moveCategory(name, dir) {
+      const list = cats();
+      const i = list.indexOf(name);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      S.settings.gearCategories = list;
+      done({ settings: true });
+    },
+    checkSuggested() {
+      for (const it of S.gear) if (evalRes?.suggested.has(it.id)) sel()[it.id] = { ...sel()[it.id], on: true };
+      done({ tour: true });
+    },
+    saveTemplate(name) {
+      const items = S.gear.filter((it) => isOn(it)).map((it) => ({ id: it.id, qty: sel()[it.id]?.qty }));
+      const extras = (T.gear.extra || []).map(({ name: n, cat, g, qty, note }) => ({ name: n, cat, g, qty, note }));
+      const list = (S.settings.gearTemplates || []).filter((t) => t.name !== name);
+      list.push({ id: uid(), name, items, extras, created: Date.now() });
+      S.settings.gearTemplates = list;
+      done({ settings: true });
+      toast(`Vorlage „${name}“ gespeichert (${items.length + extras.length} Teile).`, 'ok');
+    },
+    applyTemplate(id, mode) {
+      const t = (S.settings.gearTemplates || []).find((x) => x.id === id);
+      if (!t) return;
+      const ids = new Map(t.items.map((x) => [x.id, x]));
+      for (const it of S.gear) {
+        const inT = ids.get(it.id);
+        if (inT) sel()[it.id] = { ...sel()[it.id], on: true, ...(inT.qty ? { qty: inT.qty } : {}) };
+        else if (mode === 'replace') sel()[it.id] = { ...sel()[it.id], on: false, packed: false };
+      }
+      if (mode === 'replace') T.gear.extra = [];
+      T.gear.extra ||= [];
+      for (const x of t.extras || []) {
+        if (!T.gear.extra.some((e) => e.name === x.name)) T.gear.extra.push({ ...x, id: uid(), packed: false });
+      }
+      done({ tour: true });
+      toast(`Vorlage „${t.name}“ ${mode === 'replace' ? 'angewendet' : 'hinzugefügt'}.`, 'ok');
+    },
+    deleteTemplate(id) {
+      S.settings.gearTemplates = (S.settings.gearTemplates || []).filter((t) => t.id !== id);
+      done({ settings: true });
+    },
+  };
+}
+
 function openInventory() {
-  const ed = inventoryEditor(S.gear);
+  const ed = inventoryEditor(S.gear, categoryList(S.settings.gearCategories, S.gear));
   openModal('Mein Ausrüstungsinventar', ed.body, [
     h('button.btn', { onclick: closeModal }, 'Abbrechen'),
     h('button.btn.primary', { onclick: async () => {
@@ -1074,6 +1213,8 @@ function openTour(t, opts = {}) {
   t.legs ||= [];
   t.points ||= [];
   t.stageTimes ||= {};
+  t.gear.extra ||= [];
+  resetGearEditor();
   S.track = null; S.stages = []; S.pois = []; S.glaciers = []; S.sections = []; S.poisState = 'none';
   S.wx = null; S.best = null; S.avalanche = null; S.history = [];
   $('tour-name').value = t.name;
