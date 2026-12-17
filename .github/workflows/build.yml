@@ -28,6 +28,7 @@ jobs:
           - os: macos-latest
             target: --mac dmg
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,7 +53,9 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'release'
+    # Auch veröffentlichen, wenn ein System nicht gebaut werden konnte (z. B. kein freier Mac bei GitHub).
+    # Das fehlende System lässt sich später mit "Re-run failed jobs" nachreichen.
+    if: always() && github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -69,4 +72,4 @@ jobs:
           tag_name: ${{ github.event.release.tag_name }}
           files: dist/*
           body_path: .github/RELEASE_NOTES.md
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
