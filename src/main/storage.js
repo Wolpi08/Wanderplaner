@@ -2,6 +2,7 @@
 // im Benutzerordner (~/.config/Wanderplaner/daten).
 import { mkdir, readFile, writeFile, readdir, rename, unlink, copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { tm } from './lang.js';
 
 let base = null;
 export async function initStorage(dir) {
@@ -60,7 +61,7 @@ export async function backupData() {
 }
 
 export async function restoreData(data) {
-  if (data?.app !== 'Wanderplaner' || !Array.isArray(data.tours)) throw new Error('Das ist keine Wanderplaner-Sicherung.');
+  if (data?.app !== 'Wanderplaner' || !Array.isArray(data.tours)) throw new Error(tm('Das ist keine Wanderplaner-Sicherung.'));
   let tours = 0;
   for (const t of data.tours) {
     if (!t?.id) continue;

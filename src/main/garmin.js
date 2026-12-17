@@ -1,15 +1,17 @@
-// Garmin: Kurs-Datei (FIT) erzeugen, angeschlossene Uhr finden und die Datei hinüberkopieren.
-import { Encoder, Profile } from '@garmin/fitsdk';
-import { readdir, writeFile, mkdir, stat, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
-import { userInfo } from 'node:os';
+// Garmin: Kurs-Datei (FIT) erzeugen und Aufzeichnungen (FIT, GPX, ZIP aus Garmin Connect) lesen.
+// Auf die Uhr kommen die Dateien über Garmin Connect – das funktioniert auf Windows, Mac und Linux gleich.
+import { Encoder, Profile, Decoder, Stream } from '@garmin/fitsdk';
+import { readFile as readFileFs } from 'node:fs/promises';
+import { basename as baseName } from 'node:path';
+import { unzip } from './zip.js';
+import { tm } from './lang.js';
 
 const semi = (deg) => Math.round((deg * 2 ** 31) / 180);
 
 // Erzeugt einen FIT-Kurs. Gipfel, Hütten, Wasser usw. werden als "Kurspunkte" eingetragen –
 // die Uhr zeigt dann z. B. "Gipfel in 1,2 km" an.
 export function buildFitCourse({ name, startTime, points, coursePoints, ascent, descent }) {
-  if (!points?.length) throw new Error('Keine Route vorhanden');
+  if (!points?.length) throw new Error(tm('Keine Route vorhanden'));
   const enc = new Encoder();
   const t0 = Number(startTime) || Date.now();
   const at = (sec) => new Date(t0 + Math.max(0, Math.round(sec)) * 1000);
@@ -49,67 +51,13 @@ export function buildFitCourse({ name, startTime, points, coursePoints, ascent, 
   return enc.close();
 }
 
-async function isDir(p) { try { return (await stat(p)).isDirectory(); } catch { return false; } }
-async function list(p) { try { return await readdir(p); } catch { return []; } }
-async function findChild(dir, nameLower) {
-  for (const e of await list(dir)) if (e.toLowerCase() === nameLower && await isDir(join(dir, e))) return join(dir, e);
-  return null;
-}
-
-// Sucht angeschlossene Garmin-Geräte.
-// Neuere Uhren erscheinen per MTP (unter /run/user/<id>/gvfs), ältere als USB-Laufwerk (/media/<name>).
-export async function detectGarmin() {
-  const found = [];
-  const uid = process.getuid ? process.getuid() : 1000;
-  const user = userInfo().username;
-  const gvfs = `/run/user/${uid}/gvfs`;
-  for (const m of await list(gvfs)) {
-    if (!m.startsWith('mtp:')) continue;
-    const dev = join(gvfs, m);
-    const storages = [dev, ...(await list(dev)).map((s) => join(dev, s))];
-    for (const st of storages) {
-      const g = await findChild(st, 'garmin');
-      if (!g) continue;
-      const nf = (await findChild(g, 'newfiles')) || join(g, 'NewFiles');
-      const label = decodeURIComponent(m.replace(/^mtp:host=/, '')).replace(/_/g, ' ');
-      found.push({ label: `${label} (USB/MTP)`, path: nf });
-      break;
-    }
-  }
-  for (const root of [`/media/${user}`, `/run/media/${user}`, '/media']) {
-    for (const vol of await list(root)) {
-      const v = join(root, vol);
-      const g = await findChild(v, 'garmin');
-      if (!g) continue;
-      const nf = (await findChild(g, 'newfiles')) || join(g, 'NewFiles');
-      if (!found.some((f) => f.path === nf)) found.push({ label: `${vol} (USB-Laufwerk)`, path: nf });
-    }
-  }
-  return found;
-}
-
-export async function copyToGarmin({ dir, fileName, data }) {
-  const devices = await detectGarmin();
-  if (!devices.some((d) => d.path === dir)) throw new Error('Gerät nicht mehr gefunden – ist die Uhr noch angeschlossen?');
-  await mkdir(dir, { recursive: true }).catch(() => {});
-  const target = join(dir, fileName);
-  // Uhren über MTP können vorhandene Dateien nicht überschreiben: alte Fassung erst löschen
-  await unlink(target).catch(() => {});
-  await writeFile(target, Buffer.from(data));
-  return { ok: true, path: target };
-}
-
 // ------------------------------------------------------------------ Aufzeichnungen (Aktivitäten) lesen
-import { Decoder, Stream } from '@garmin/fitsdk';
-import { readFile as readFileFs } from 'node:fs/promises';
-import { basename as baseName } from 'node:path';
-
 const deg = (semi) => (semi * 180) / 2 ** 31;
 
 // Liest eine FIT-Datei (Aktivität oder Kurs) und gibt Punkte mit Zeit und Höhe zurück
 export function parseFit(buf, name) {
   const dec = new Decoder(Stream.fromByteArray(new Uint8Array(buf)));
-  if (!dec.isFIT()) throw new Error('keine FIT-Datei');
+  if (!dec.isFIT()) throw new Error(tm('keine FIT-Datei'));
   const { messages } = dec.read();
   const recs = messages.recordMesgs || [];
   const pts = [];
@@ -137,29 +85,21 @@ export function parseFit(buf, name) {
   };
 }
 
-export async function readTrackFile(path) {
-  const name = baseName(path).replace(/\.(fit|gpx)$/i, '');
-  if (/\.fit$/i.test(path)) return { file: baseName(path), ...parseFit(await readFileFs(path), name) };
-  return { file: baseName(path), name, kind: 'gpx', text: await readFileFs(path, 'utf8') };
+function parseOne(fileName, buf) {
+  const name = fileName.replace(/^.*[\\/]/, '').replace(/\.(fit|gpx)$/i, '');
+  if (/\.fit$/i.test(fileName)) return { file: fileName.replace(/^.*[\\/]/, ''), ...parseFit(buf, name) };
+  return { file: fileName.replace(/^.*[\\/]/, ''), name, kind: 'gpx', text: buf.toString('utf8') };
 }
 
-// Neueste Aktivitäten von der angeschlossenen Uhr (Ordner GARMIN/Activity)
-export async function deviceActivities({ known = [], limit = 25 } = {}) {
-  const devices = await detectGarmin();
-  const out = [];
-  for (const dev of devices) {
-    const garminDir = join(dev.path, '..');
-    const act = await findChild(garminDir, 'activity');
-    if (!act) continue;
-    const files = (await list(act)).filter((f) => /\.fit$/i.test(f)).sort().reverse();
-    for (const f of files) {
-      if (out.length >= limit) break;
-      if (known.includes(f)) continue;
-      try {
-        const parsed = parseFit(await readFileFs(join(act, f)), f.replace(/\.fit$/i, ''));
-        out.push({ file: f, device: dev.label, ...parsed });
-      } catch { /* defekte Datei überspringen */ }
-    }
+// Liest eine Datei; eine ZIP (z. B. "Original exportieren" in Garmin Connect) kann mehrere Tracks enthalten
+export async function readTrackFiles(path) {
+  const buf = await readFileFs(path);
+  if (/\.zip$/i.test(path)) {
+    const files = unzip(buf, (n) => /\.(fit|gpx)$/i.test(n));
+    if (!files.length) throw new Error(tm('In der ZIP-Datei ist keine .fit- oder .gpx-Datei.'));
+    return files.map((f) => {
+      try { return parseOne(f.name, f.data); } catch (e) { return { file: f.name, error: e.message }; }
+    });
   }
-  return { devices: devices.length, activities: out };
+  return [parseOne(baseName(path), buf)];
 }

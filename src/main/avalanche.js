@@ -3,6 +3,7 @@
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fetchWithTimeout } from './util.js';
+import { getLang } from './lang.js';
 
 let cacheDir = null;
 export function initAvalanche(dir) { cacheDir = dir; }
@@ -77,11 +78,11 @@ async function regionFeatures(code) {
 
 const bulletinCache = new Map();
 async function bulletinFile(code, date) {
-  const key = `${code}|${date}`;
+  const key = `${code}|${date}|${getLang()}`;
   const hit = bulletinCache.get(key);
   if (hit && Date.now() - hit.t < 20 * 60000) return hit.v;
   let v = null;
-  for (const suffix of ['.de.json', '.json']) {
+  for (const suffix of getLang() === 'en' ? ['.en.json', '.json'] : ['.de.json', '.json']) {
     const res = await fetchWithTimeout(`${BASE}/${date}/${date}-${code}${suffix}`, {}, 40000);
     if (res.status === 404) continue;
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -1,6 +1,7 @@
 // Wanderplaner – Hauptprozess (Fenster, Datenzugriff, Online-Dienste)
-import { app, BrowserWindow, protocol, ipcMain, dialog, shell } from 'electron';
+import { app, BrowserWindow, protocol, ipcMain, dialog, shell, Menu } from 'electron';
 import { readFile, writeFile, unlink } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { join, dirname, normalize, extname, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ import * as garmin from './garmin.js';
 import { initAvalanche, avalancheReport } from './avalanche.js';
 import * as dgm1 from './dgm1.js';
 import { APP_VERSION } from './util.js';
+import { setLang, getLang, tm } from './lang.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rendererDir = join(here, '..', 'renderer');
@@ -20,7 +22,20 @@ app.setName('Wanderplaner');
 // Die Karte braucht WebGL. Manche (ältere) Grafiktreiber stehen bei Chromium auf einer Sperrliste,
 // obwohl sie für Karten problemlos funktionieren.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
-app.commandLine.appendSwitch('lang', 'de-DE');
+
+// Sprache: Einstellung "auto" folgt dem System (Deutsch, sonst Englisch)
+function startupLang() {
+  let pref = 'auto';
+  try { pref = JSON.parse(readFileSync(join(app.getPath('userData'), 'daten', 'einstellungen.json'), 'utf8')).lang || 'auto'; } catch { /* erster Start */ }
+  if (pref === 'de' || pref === 'en') return pref;
+  // Linux: Umgebungsvariablen; Windows/Mac (vom Desktop gestartet): bevorzugte Systemsprache
+  let sysLangs = '';
+  try { sysLangs = app.getPreferredSystemLanguages()[0] || ''; } catch { /* ältere Systeme */ }
+  const sys = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || sysLangs || Intl.DateTimeFormat().resolvedOptions().locale || '';
+  return /^de/i.test(sys) ? 'de' : 'en';
+}
+setLang(startupLang());
+app.commandLine.appendSwitch('lang', getLang() === 'de' ? 'de-DE' : 'en-GB');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'wp',
@@ -42,8 +57,11 @@ const CSP = [
   "font-src 'self' data:",
 ].join('; ');
 
+// Zwischenspeicher am üblichen Ort des jeweiligen Systems
 function cacheRoot() {
   if (process.env.WP_CACHE) return process.env.WP_CACHE;
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Wanderplaner', 'Cache');
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Caches', 'Wanderplaner');
   return join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'wanderplaner');
 }
 
@@ -94,9 +112,9 @@ function registerIpc(win) {
   handle('backup:export', async () => {
     const data = await storage.backupData();
     const res = await dialog.showSaveDialog(win, {
-      title: 'Datensicherung speichern',
-      defaultPath: join(app.getPath('documents'), `Wanderplaner-Sicherung_${new Date().toISOString().slice(0, 10)}.json`),
-      filters: [{ name: 'Wanderplaner-Sicherung', extensions: ['json'] }],
+      title: tm('Datensicherung speichern'),
+      defaultPath: join(app.getPath('documents'), `${tm('Wanderplaner-Sicherung_')}${new Date().toISOString().slice(0, 10)}.json`),
+      filters: [{ name: tm('Wanderplaner-Sicherung'), extensions: ['json'] }],
     });
     if (res.canceled || !res.filePath) return { canceled: true };
     await writeFile(res.filePath, JSON.stringify(data));
@@ -104,11 +122,11 @@ function registerIpc(win) {
   });
   handle('backup:read', async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'Datensicherung öffnen', filters: [{ name: 'Wanderplaner-Sicherung', extensions: ['json'] }], properties: ['openFile'],
+      title: tm('Datensicherung öffnen'), filters: [{ name: tm('Wanderplaner-Sicherung'), extensions: ['json'] }], properties: ['openFile'],
     });
     if (res.canceled || !res.filePaths[0]) return { canceled: true };
     const data = JSON.parse(await readFile(res.filePaths[0], 'utf8'));
-    if (data?.app !== 'Wanderplaner') throw new Error('Das ist keine Wanderplaner-Sicherung.');
+    if (data?.app !== 'Wanderplaner') throw new Error(tm('Das ist keine Wanderplaner-Sicherung.'));
     return { data, summary: { tours: data.tours?.length || 0, created: data.created, gear: data.gear?.length || 0, activities: data.activities?.length || 0 } };
   });
   handle('backup:apply', ({ data }) => storage.restoreData(data));
@@ -123,28 +141,25 @@ function registerIpc(win) {
   handle('settings:save', (s) => storage.saveSettings(s));
   handle('activities:load', () => storage.loadActivities());
   handle('activities:save', (a) => storage.saveActivities(a));
-  handle('activities:device', (a) => garmin.deviceActivities(a));
   handle('activities:files', async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'Aufzeichnungen auswählen (FIT oder GPX)',
-      filters: [{ name: 'Garmin-Aufzeichnungen', extensions: ['fit', 'FIT', 'gpx', 'GPX'] }],
+      title: tm('Aufzeichnungen auswählen (FIT, GPX oder ZIP aus Garmin Connect)'),
+      filters: [{ name: tm('Garmin-Aufzeichnungen'), extensions: ['fit', 'FIT', 'gpx', 'GPX', 'zip', 'ZIP'] }],
       properties: ['openFile', 'multiSelections'],
     });
     if (res.canceled) return { canceled: true, files: [] };
     const files = [];
-    for (const p of res.filePaths.slice(0, 60)) {
-      try { files.push(await garmin.readTrackFile(p)); } catch (e) { files.push({ file: basename(p), error: e.message }); }
+    for (const p of res.filePaths.slice(0, 100)) {
+      try { files.push(...(await garmin.readTrackFiles(p))); } catch (e) { files.push({ file: basename(p), error: e.message }); }
     }
     return { files };
   });
 
   handle('export:fit', (course) => garmin.buildFitCourse(course));
-  handle('garmin:detect', () => garmin.detectGarmin());
-  handle('garmin:copy', (a) => garmin.copyToGarmin(a));
 
   handle('file:save', async ({ defaultName, data, filters }) => {
     const res = await dialog.showSaveDialog(win, {
-      title: 'Speichern unter',
+      title: tm('Speichern unter'),
       defaultPath: join(app.getPath('downloads'), defaultName || 'tour'),
       filters: filters || [],
     });
@@ -152,19 +167,39 @@ function registerIpc(win) {
     await writeFile(res.filePath, typeof data === 'string' ? data : Buffer.from(data));
     return { path: res.filePath };
   });
+  // Mehrere Kursdateien (z. B. alle Etappen) in einen Ordner speichern
+  handle('file:saveMany', async ({ files }) => {
+    const res = await dialog.showOpenDialog(win, {
+      title: tm('Ordner für die Kursdateien wählen'), defaultPath: app.getPath('downloads'),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return { canceled: true };
+    const paths = [];
+    for (const f of files) {
+      const target = join(res.filePaths[0], basename(f.name));
+      await writeFile(target, typeof f.data === 'string' ? f.data : Buffer.from(f.data));
+      paths.push(target);
+    }
+    return { dir: res.filePaths[0], paths };
+  });
   handle('file:openGpx', async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'Track öffnen (GPX oder FIT)',
-      filters: [{ name: 'GPX- oder FIT-Dateien', extensions: ['gpx', 'GPX', 'fit', 'FIT'] }],
+      title: tm('Track öffnen (GPX, FIT oder ZIP aus Garmin Connect)'),
+      filters: [{ name: tm('GPX-, FIT- oder ZIP-Dateien'), extensions: ['gpx', 'GPX', 'fit', 'FIT', 'zip', 'ZIP'] }],
       properties: ['openFile'],
     });
     if (res.canceled || !res.filePaths[0]) return { canceled: true };
-    return garmin.readTrackFile(res.filePaths[0]);
+    const list = (await garmin.readTrackFiles(res.filePaths[0])).filter((f) => !f.error);
+    if (!list.length) throw new Error(tm('In der ZIP-Datei ist keine .fit- oder .gpx-Datei.'));
+    return list.sort((a, b) => (b.points?.length || b.text?.length || 0) - (a.points?.length || a.text?.length || 0))[0];
   });
+  handle('shell:showItem', ({ path }) => { if (typeof path === 'string' && path) shell.showItemInFolder(path); return true; });
+  handle('app:setLang', ({ lang }) => { setLang(lang); return getLang(); });
+  handle('app:relaunch', () => { app.relaunch(); app.exit(0); return true; });
   handle('print:pdf', async ({ html, defaultName }) => {
     const res = await dialog.showSaveDialog(win, {
-      title: 'Als PDF speichern',
-      defaultPath: join(app.getPath('documents'), defaultName || 'Tourenzettel.pdf'),
+      title: tm('Als PDF speichern'),
+      defaultPath: join(app.getPath('documents'), defaultName || `${tm('Tourenzettel')}.pdf`),
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
     if (res.canceled || !res.filePath) return { canceled: true };
@@ -186,7 +221,7 @@ function registerIpc(win) {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return true;
   });
-  handle('app:info', () => ({ version: APP_VERSION, dataDir: storage.dataDir(), cacheDir: cacheRoot() }));
+  handle('app:info', () => ({ version: APP_VERSION, dataDir: storage.dataDir(), cacheDir: cacheRoot(), lang: getLang(), platform: process.platform }));
 }
 
 async function createWindow() {
@@ -204,7 +239,12 @@ async function createWindow() {
       spellcheck: false,
     },
   });
-  win.removeMenu();
+  if (process.platform === 'darwin') {
+    // Auf dem Mac braucht es ein Menü, sonst funktionieren Kopieren/Einfügen in Textfeldern nicht
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+  } else {
+    win.removeMenu();
+  }
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -213,7 +253,7 @@ async function createWindow() {
     if (!url.startsWith('wp://app/')) { e.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); }
   });
   registerIpc(win);
-  await win.loadURL('wp://app/index.html');
+  await win.loadURL(`wp://app/index.html?lang=${getLang()}`);
   return win;
 }
 

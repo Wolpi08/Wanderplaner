@@ -2,6 +2,7 @@
 import { call } from './api.js';
 import { nearestIndex, simplifiedLine } from './analysis.js';
 import { h, fmtInt, fmtKm, fmtTime, esc } from './util.js';
+import { $t } from './i18n.js';
 
 const MAX_DIST = { peak: 120, saddle: 60, hut: 150, shelter: 80, water: 60, spring: 60, food: 80, bus: 500, train: 700, lift: 400 };
 
@@ -21,8 +22,8 @@ function classify(t) {
 }
 
 export const KIND_NAME = {
-  peak: 'Gipfel', saddle: 'Sattel/Joch', hut: 'Hütte', shelter: 'Unterstand', water: 'Trinkwasser', spring: 'Quelle',
-  food: 'Einkehr', bus: 'Bushaltestelle', train: 'Bahnhof', lift: 'Seilbahn', glacier: 'Gletscher',
+  peak: $t('Gipfel'), saddle: $t('Sattel/Joch'), hut: $t('Hütte'), shelter: $t('Unterstand'), water: $t('Trinkwasser'), spring: $t('Quelle'),
+  food: $t('Einkehr'), bus: $t('Bushaltestelle'), train: $t('Bahnhof'), lift: $t('Seilbahn'), glacier: $t('Gletscher'),
 };
 
 export async function loadPois(track) {
@@ -37,7 +38,7 @@ export async function loadPois(track) {
     if (!kind || kind === 'glacier') continue;
     const near = nearestIndex(track, p.lat, p.lon);
     if (near.dist > (MAX_DIST[kind] ?? 100)) continue;
-    const name = p.tags.name || (kind === 'water' ? 'Trinkwasser' : kind === 'spring' ? 'Quelle' : KIND_NAME[kind]);
+    const name = p.tags.name || (kind === 'water' ? $t('Trinkwasser') : kind === 'spring' ? $t('Quelle') : KIND_NAME[kind]);
     out.push({ ...p, kind, name, index: near.index, off: near.dist, ele: Number(p.tags.ele) || null });
   }
   out.sort((a, b) => a.index - b.index || a.off - b.off);
@@ -64,15 +65,15 @@ export function poiPopup(p, track, onStay) {
   const t = p.tags;
   const time = track?.time && p.index != null ? new Date(track.time[p.index]) : null;
   const rows = [];
-  if (t.ele) rows.push(['Höhe', `${fmtInt(Number(t.ele))} m`]);
-  if (p.index != null) rows.push(['Auf der Route', `bei ${fmtKm(track.d[p.index])}${time ? `, ca. ${fmtTime(time)} Uhr` : ''}`]);
-  if (t.opening_hours) rows.push(['Geöffnet', t.opening_hours]);
-  if (t.seasonal) rows.push(['Saison', t.seasonal]);
-  if (t.beds || t.capacity) rows.push(['Schlafplätze', t.beds || t.capacity]);
-  if (t.operator) rows.push(['Betreiber', t.operator]);
-  if (t.phone || t['contact:phone']) rows.push(['Telefon', t.phone || t['contact:phone']]);
-  if (p.kind === 'spring') rows.push(['Hinweis', 'Quellwasser ist nicht garantiert trinkbar.']);
-  if (p.kind === 'water' && t.seasonal === 'yes') rows.push(['Hinweis', 'Nur saisonal in Betrieb.']);
+  if (t.ele) rows.push([$t('Höhe'), `${fmtInt(Number(t.ele))} m`]);
+  if (p.index != null) rows.push([$t('Auf der Route'), $t('bei {0}', fmtKm(track.d[p.index])) + `${time ? $t(', ca. {0} Uhr', fmtTime(time)) : ''}`]);
+  if (t.opening_hours) rows.push([$t('Geöffnet'), t.opening_hours]);
+  if (t.seasonal) rows.push([$t('Saison'), t.seasonal]);
+  if (t.beds || t.capacity) rows.push([$t('Schlafplätze'), t.beds || t.capacity]);
+  if (t.operator) rows.push([$t('Betreiber'), t.operator]);
+  if (t.phone || t['contact:phone']) rows.push([$t('Telefon'), t.phone || t['contact:phone']]);
+  if (p.kind === 'spring') rows.push([$t('Hinweis'), $t('Quellwasser ist nicht garantiert trinkbar.')]);
+  if (p.kind === 'water' && t.seasonal === 'yes') rows.push([$t('Hinweis'), $t('Nur saisonal in Betrieb.')]);
   let web = t.website || t['contact:website'] || t.url;
   if (web && !/^https?:\/\//.test(web)) web = `https://${web}`;
   return h('div.poi-pop',
@@ -81,8 +82,8 @@ export function poiPopup(p, track, onStay) {
     h('table', rows.map(([k, v]) => h('tr', h('td.muted', k), h('td', v)))),
     web ? h('a', { href: web, target: '_blank', html: `${esc(web.replace(/^https?:\/\//, '').slice(0, 40))} ↗` }) : null,
     onStay && ['hut', 'shelter'].includes(p.kind)
-      ? h('div.row', h('button.btn.small.primary', { onclick: () => onStay(p) }, '🛏️ Hier übernachten (Etappenende)')) : null,
-    h('div.muted.small', 'Angaben aus OpenStreetMap – vor der Tour prüfen.'));
+      ? h('div.row', h('button.btn.small.primary', { onclick: () => onStay(p) }, $t('🛏️ Hier übernachten (Etappenende)'))) : null,
+    h('div.muted.small', $t('Angaben aus OpenStreetMap – vor der Tour prüfen.')));
 }
 
 // ------------------------------------------------------------------ Notausstiege
@@ -90,8 +91,8 @@ export function poiPopup(p, track, onStay) {
 const ROAD = new Set(['residential', 'unclassified', 'tertiary', 'secondary', 'primary', 'living_street', 'service']);
 const BAIL_ICON = { bus: '🚌', train: '🚆', lift: '🚡', hut: '🏠', shelter: '🛖', road: '🚗' };
 const BAIL_TEXT = {
-  bus: 'Bushaltestelle', train: 'Bahnhof', lift: 'Bergbahn (Betriebszeiten prüfen)', hut: 'Hütte (Hilfe, Telefon, Unterkunft)',
-  shelter: 'Unterstand (Schutz bei Unwetter)', road: 'befahrbare Straße (Abholung möglich)',
+  bus: $t('Bushaltestelle'), train: $t('Bahnhof'), lift: $t('Bergbahn (Betriebszeiten prüfen)'), hut: $t('Hütte (Hilfe, Telefon, Unterkunft)'),
+  shelter: $t('Unterstand (Schutz bei Unwetter)'), road: $t('befahrbare Straße (Abholung möglich)'),
 };
 
 export function bailouts(track, pois) {
@@ -104,7 +105,7 @@ export function bailouts(track, pois) {
   let onRoad = false;
   for (let i = 0; i < track.n; i++) {
     const r = ROAD.has(track.hw?.[i]);
-    if (r && !onRoad) out.push({ i, kind: 'road', name: track.wn?.[i] || 'Straße', off: 0 });
+    if (r && !onRoad) out.push({ i, kind: 'road', name: track.wn?.[i] || $t('Straße'), off: 0 });
     onRoad = r;
   }
   out.sort((a, b) => a.i - b.i);

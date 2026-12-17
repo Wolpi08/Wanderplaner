@@ -1,6 +1,7 @@
 // Höhenmodell: liest Höhen aus Geländekacheln (Österreich ~10 m, Deutschland ~30 m Raster)
 // und berechnet daraus Hangneigungen.
 import { tileUrl, call } from './api.js';
+import { $t } from './i18n.js';
 
 const Z = 14;
 const SIZE = 256;
@@ -98,7 +99,7 @@ export const SLOPE_CLASSES = [
   { min: 30, color: [250, 220, 40, 150], label: '30–35°' },
   { min: 35, color: [255, 140, 0, 165], label: '35–40°' },
   { min: 40, color: [225, 40, 40, 175], label: '40–45°' },
-  { min: 45, color: [140, 40, 170, 180], label: 'über 45°' },
+  { min: 45, color: [140, 40, 170, 180], label: $t('über 45°') },
 ];
 
 async function coarseSlope(z, x, y) {

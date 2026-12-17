@@ -1,18 +1,19 @@
 // Wetter entlang der Route zur passenden Uhrzeit, Klimawerte für fernere Termine, "Bester Tag".
 import { call } from './api.js';
 import { h, put, fmtInt, fmt1, fmtTime, fmtDate, hourKey, daysBetween, localIsoDate, addDays } from './util.js';
+import { $t, LOCALE } from './i18n.js';
 
 const WMO = {
-  0: ['Klar', '☀️'], 1: ['Überwiegend klar', '🌤️'], 2: ['Teils bewölkt', '⛅'], 3: ['Bedeckt', '☁️'],
-  45: ['Nebel', '🌫️'], 48: ['Nebel mit Reif', '🌫️'],
-  51: ['Leichter Niesel', '🌦️'], 53: ['Niesel', '🌦️'], 55: ['Starker Niesel', '🌧️'],
-  56: ['Gefrierender Niesel', '🌧️'], 57: ['Gefrierender Niesel', '🌧️'],
-  61: ['Leichter Regen', '🌦️'], 63: ['Regen', '🌧️'], 65: ['Starker Regen', '🌧️'],
-  66: ['Gefrierender Regen', '🌧️'], 67: ['Gefrierender Regen', '🌧️'],
-  71: ['Leichter Schneefall', '🌨️'], 73: ['Schneefall', '🌨️'], 75: ['Starker Schneefall', '❄️'], 77: ['Schneegriesel', '🌨️'],
-  80: ['Regenschauer', '🌦️'], 81: ['Regenschauer', '🌧️'], 82: ['Heftige Schauer', '🌧️'],
-  85: ['Schneeschauer', '🌨️'], 86: ['Starke Schneeschauer', '❄️'],
-  95: ['Gewitter', '⛈️'], 96: ['Gewitter mit Hagel', '⛈️'], 99: ['Schweres Gewitter mit Hagel', '⛈️'],
+  0: [$t('Klar'), '☀️'], 1: [$t('Überwiegend klar'), '🌤️'], 2: [$t('Teils bewölkt'), '⛅'], 3: [$t('Bedeckt'), '☁️'],
+  45: [$t('Nebel'), '🌫️'], 48: [$t('Nebel mit Reif'), '🌫️'],
+  51: [$t('Leichter Niesel'), '🌦️'], 53: [$t('Niesel'), '🌦️'], 55: [$t('Starker Niesel'), '🌧️'],
+  56: [$t('Gefrierender Niesel'), '🌧️'], 57: [$t('Gefrierender Niesel'), '🌧️'],
+  61: [$t('Leichter Regen'), '🌦️'], 63: [$t('Regen'), '🌧️'], 65: [$t('Starker Regen'), '🌧️'],
+  66: [$t('Gefrierender Regen'), '🌧️'], 67: [$t('Gefrierender Regen'), '🌧️'],
+  71: [$t('Leichter Schneefall'), '🌨️'], 73: [$t('Schneefall'), '🌨️'], 75: [$t('Starker Schneefall'), '❄️'], 77: [$t('Schneegriesel'), '🌨️'],
+  80: [$t('Regenschauer'), '🌦️'], 81: [$t('Regenschauer'), '🌧️'], 82: [$t('Heftige Schauer'), '🌧️'],
+  85: [$t('Schneeschauer'), '🌨️'], 86: [$t('Starke Schneeschauer'), '❄️'],
+  95: [$t('Gewitter'), '⛈️'], 96: [$t('Gewitter mit Hagel'), '⛈️'], 99: [$t('Schweres Gewitter mit Hagel'), '⛈️'],
 };
 export const wmoText = (c) => WMO[c]?.[0] ?? '–';
 export const wmoIcon = (c) => WMO[c]?.[1] ?? '❔';
@@ -22,16 +23,16 @@ export function weatherPoints(track, stages, pois) {
   const peakName = (idx) => {
     const peak = (pois || []).filter((p) => p.kind === 'peak' && p.index != null)
       .sort((a, b) => Math.abs(a.index - idx) - Math.abs(b.index - idx))[0];
-    return peak && Math.abs(track.d[peak.index] - track.d[idx]) < 400 ? peak.name : 'Höchster Punkt';
+    return peak && Math.abs(track.d[peak.index] - track.d[idx]) < 400 ? peak.name : $t('Höchster Punkt');
   };
   const multi = stages.length > 1;
   const pts = [];
   stages.forEach((st, k) => {
-    const pre = multi ? `Tag ${k + 1} · ` : '';
+    const pre = multi ? $t('Tag {0} · ', k + 1) : '';
     const win = { stage: k, from: st.start, to: st.end };
-    if (k === 0 || stages.length <= 4) pts.push({ ...win, key: 'start', label: pre + (k === 0 ? 'Start' : `Start ${st.startName}`), i: st.i0, time: st.start });
+    if (k === 0 || stages.length <= 4) pts.push({ ...win, key: 'start', label: pre + (k === 0 ? $t('Start') : $t('Start {0}', st.startName)), i: st.i0, time: st.start });
     if (st.maxIdx > st.i0 + 5 && st.maxIdx < st.i1 - 5) pts.push({ ...win, key: 'top', label: pre + peakName(st.maxIdx), i: st.maxIdx, time: new Date(track.time[st.maxIdx]) });
-    pts.push({ ...win, key: 'end', label: pre + (st.stay ? `Ankunft ${st.endName}` : 'Ziel'), i: st.i1, time: st.end, stay: st.stay,
+    pts.push({ ...win, key: 'end', label: pre + (st.stay ? $t('Ankunft {0}', st.endName) : $t('Ziel')), place: st.endName, i: st.i1, time: st.end, stay: st.stay,
       nightTo: stages[k + 1]?.start || (st.stay ? new Date(st.end.getTime() + 14 * 3600000) : null) });
   });
   return pts.map((p) => ({ ...p, lat: track.lat[p.i], lon: track.lon[p.i], ele: track.ele[p.i] }));
@@ -54,7 +55,7 @@ export async function loadWeather(stages, pts) {
   if (daysBetween(today, endDate) > 15) {
     const top = pts.reduce((a, b) => (b.ele > a.ele ? b : a), pts[0]);
     const clim = await call('weather:climate', { points: [pts[0], top].map(({ lat, lon, ele }) => ({ lat, lon, ele })), date: firstDate });
-    const nights = nightsWanted.map((p) => ({ label: p.label, ele: p.ele, minTemp: clim.points[1]?.tminMean ?? null, typical: true }));
+    const nights = nightsWanted.map((p) => ({ label: p.place || p.label, ele: p.ele, minTemp: clim.points[1]?.tminMean ?? null, typical: true }));
     return { mode: 'climate', daysAhead, climate: clim, labels: [pts[0].label, top.label], eles: [pts[0].ele, top.ele], nights };
   }
   if (daysAhead < -85) return { mode: 'none', daysAhead };
@@ -120,7 +121,7 @@ export async function loadWeather(stages, pts) {
     const to = hourKey(p.nightTo);
     let min = Infinity;
     H.time.forEach((t, i) => { if (t >= from && t <= to && num(H.temperature_2m[i]) != null) min = Math.min(min, H.temperature_2m[i]); });
-    if (min < Infinity) nights.push({ label: p.label.replace(/^Tag \d+ · Ankunft /, ''), ele: p.ele, minTemp: min, stage: p.stage });
+    if (min < Infinity) nights.push({ label: p.place || p.label, ele: p.ele, minTemp: min, stage: p.stage });
   });
 
   // Tagesverlauf am höchsten Punkt jeder Etappe (Stundentabelle)
@@ -147,74 +148,74 @@ const val = (v, unit, digits = 0) => (v == null ? '–' : `${digits ? fmt1(v) : 
 
 export function renderWeather(box, wx, ctx) {
   box.replaceChildren();
-  if (!wx) { put(box, h('p.muted', 'Noch keine Route geplant.')); return; }
-  if (wx.loading) { put(box, h('p.muted', 'Wetter wird geladen …')); return; }
+  if (!wx) { put(box, h('p.muted', $t('Noch keine Route geplant.'))); return; }
+  if (wx.loading) { put(box, h('p.muted', $t('Wetter wird geladen …'))); return; }
   if (wx.error) {
-    put(box, h('div.warn.bad', `Wetter konnte nicht geladen werden: ${wx.error}`));
-    if (ctx?.onRefresh) put(box, h('button.btn.small', { onclick: ctx.onRefresh }, '↻ Nochmal versuchen'));
+    put(box, h('div.warn.bad', $t('Wetter konnte nicht geladen werden: {0}', wx.error)));
+    if (ctx?.onRefresh) put(box, h('button.btn.small', { onclick: ctx.onRefresh }, $t('↻ Nochmal versuchen')));
     return;
   }
   if (wx.mode === 'none') {
-    put(box, h('p.muted', 'Für Termine, die länger als ~3 Monate zurückliegen, gibt es hier keine Wetterdaten.'));
+    put(box, h('p.muted', $t('Für Termine, die länger als ~3 Monate zurückliegen, gibt es hier keine Wetterdaten.')));
     return;
   }
   if (wx.mode === 'climate') {
     const c = wx.climate;
     put(box, 
-      h('div.note', `Die Tour ist in ${wx.daysAhead} Tagen – eine Vorhersage gibt es erst 16 Tage vorher. `
-        + `Hier stehen deshalb typische Werte aus den letzten ${c.years} Jahren für diese Jahreszeit (± 1 Woche).`),
+      h('div.note', $t('Die Tour ist in {0} Tagen – eine Vorhersage gibt es erst 16 Tage vorher. ', wx.daysAhead)
+        + $t('Hier stehen deshalb typische Werte aus den letzten {0} Jahren für diese Jahreszeit (± 1 Woche).', c.years)),
     );
     c.points.forEach((p, k) => {
       put(box, h('div.wx-card',
         h('div.wx-head', h('b', wx.labels[k]), h('span.muted', `${fmtInt(wx.eles[k])} m`)),
         h('div.wx-grid',
-          cell('Tageshöchstwert', val(p.tmaxMean, ' °C', 1)),
-          cell('Tiefstwert (Nacht)', val(p.tminMean, ' °C', 1)),
-          cell('Regentage', p.rainDays == null ? '–' : `${fmtInt(p.rainDays * 100)} %`),
-          cell('Tage mit Neuschnee', p.snowDays == null ? '–' : `${fmtInt(p.snowDays * 100)} %`),
-          cell('Böen (Mittel)', val(p.gustMean, ' km/h')),
-          cell('Kältester Wert (10 %)', val(p.tminP10, ' °C', 1)),
+          cell($t('Tageshöchstwert'), val(p.tmaxMean, ' °C', 1)),
+          cell($t('Tiefstwert (Nacht)'), val(p.tminMean, ' °C', 1)),
+          cell($t('Regentage'), p.rainDays == null ? '–' : `${fmtInt(p.rainDays * 100)} %`),
+          cell($t('Tage mit Neuschnee'), p.snowDays == null ? '–' : `${fmtInt(p.snowDays * 100)} %`),
+          cell($t('Böen (Mittel)'), val(p.gustMean, ' km/h')),
+          cell($t('Kältester Wert (10 %)'), val(p.tminP10, ' °C', 1)),
         )));
     });
-    put(box, h('p.muted.small', 'Quelle: Open-Meteo, ERA5-Reanalyse (Copernicus/ECMWF). Für die genaue Planung kurz vorher die Vorhersage prüfen.'));
+    put(box, h('p.muted.small', $t('Quelle: Open-Meteo, ERA5-Reanalyse (Copernicus/ECMWF). Für die genaue Planung kurz vorher die Vorhersage prüfen.')));
     return;
   }
 
   // Vorhersage
-  if (wx.daysAhead > 7) put(box, h('div.note', `Vorhersage für ${wx.daysAhead} Tage im Voraus – noch recht unsicher. Kurz vorher nochmal prüfen.`));
-  if (wx.daysAhead < 0) put(box, h('div.note', 'Rückblick: Wetter, wie es an diesem Tag war bzw. vorhergesagt wurde.'));
+  if (wx.daysAhead > 7) put(box, h('div.note', $t('Vorhersage für {0} Tage im Voraus – noch recht unsicher. Kurz vorher nochmal prüfen.', wx.daysAhead)));
+  if (wx.daysAhead < 0) put(box, h('div.note', $t('Rückblick: Wetter, wie es an diesem Tag war bzw. vorhergesagt wurde.')));
   for (const p of wx.points) {
     if (p.missing) continue;
     put(box, h('div.wx-card',
-      h('div.wx-head', h('b', p.label), h('span.muted', `${fmtTime(p.time)} Uhr · ${fmtInt(p.ele)} m`)),
+      h('div.wx-head', h('b', p.label), h('span.muted', $t('{0} Uhr · {1} m', fmtTime(p.time), fmtInt(p.ele)))),
       h('div.wx-main', h('span.wx-icon', wmoIcon(p.code)), h('span.wx-temp', val(p.temp, '°', 0)),
-        h('span', h('div', wmoText(p.code)), h('div.muted', `gefühlt ${val(p.feels, ' °C')}`))),
+        h('span', h('div', wmoText(p.code)), h('div.muted', $t('gefühlt {0}', val(p.feels, ' °C'))))),
       h('div.wx-grid',
-        cell('Regen', `${val(p.precProb, ' %')} · ${val(p.prec, ' mm', 1)}`),
-        cell('Wind / Böen', `${val(p.wind, '')} / ${val(p.gust, ' km/h')}`),
-        cell('Nullgradgrenze', val(p.freezing, ' m')),
+        cell($t('Regen'), `${val(p.precProb, ' %')} · ${val(p.prec, ' mm', 1)}`),
+        cell($t('Wind / Böen'), `${val(p.wind, '')} / ${val(p.gust, ' km/h')}`),
+        cell($t('Nullgradgrenze'), val(p.freezing, ' m')),
         cell('UV-Index', val(p.uv, '', 1)),
-        cell('Gewitterenergie', p.cape == null ? '–' : `${fmtInt(p.cape)} J/kg`),
-        cell('Schneehöhe', p.snow ? `${fmtInt(p.snow * 100)} cm` : '–'),
+        cell($t('Gewitterenergie'), p.cape == null ? '–' : `${fmtInt(p.cape)} J/kg`),
+        cell($t('Schneehöhe'), p.snow ? `${fmtInt(p.snow * 100)} cm` : '–'),
       )));
   }
   for (const hl of wx.hoursList || []) {
     if (!hl.hours.length) continue;
     const tbl = h('table.wx-hours');
-    tbl.append(h('tr', h('th', 'Uhr'), ...hl.hours.map((x) => h('th', String(x.hr)))));
+    tbl.append(h('tr', h('th', $t('Uhr')), ...hl.hours.map((x) => h('th', String(x.hr)))));
     tbl.append(h('tr', h('td', ''), ...hl.hours.map((x) => h('td.ic', { title: wmoText(x.code) }, wmoIcon(x.code)))));
     tbl.append(h('tr', h('td', '°C'), ...hl.hours.map((x) => h('td', fmtInt(x.temp)))));
-    tbl.append(h('tr', h('td', 'Regen %'), ...hl.hours.map((x) => h(`td${x.prob >= 50 ? '.hi' : ''}`, fmtInt(x.prob)))));
-    tbl.append(h('tr', h('td', 'Böen'), ...hl.hours.map((x) => h(`td${x.gust >= 50 ? '.hi' : ''}`, fmtInt(x.gust)))));
-    put(box, h('h4', `Tagesverlauf ${hl.label}${wx.multi ? ` (${fmtDate(hl.date)})` : ''}`), h('div.scroll-x', tbl));
+    tbl.append(h('tr', h('td', $t('Regen %')), ...hl.hours.map((x) => h(`td${x.prob >= 50 ? '.hi' : ''}`, fmtInt(x.prob)))));
+    tbl.append(h('tr', h('td', $t('Böen')), ...hl.hours.map((x) => h(`td${x.gust >= 50 ? '.hi' : ''}`, fmtInt(x.gust)))));
+    put(box, h('h4', $t('Tagesverlauf {0}{1}', hl.label, wx.multi ? ` (${fmtDate(hl.date)})` : '')), h('div.scroll-x', tbl));
   }
   if (wx.nights?.length) {
-    put(box, h('h4', '🌙 Nächte'), wx.nights.map((n) => h('div.wx-card',
+    put(box, h('h4', $t('🌙 Nächte')), wx.nights.map((n) => h('div.wx-card',
       h('div.wx-head', h('b', n.label), h('span.muted', `${fmtInt(n.ele)} m`)),
-      h('div', `Tiefste Temperatur in der Nacht: `, h('b', `${fmt1(n.minTemp)} °C`)))));
+      h('div', $t('Tiefste Temperatur in der Nacht: '), h('b', `${fmt1(n.minTemp)} °C`)))));
   }
-  put(box, h('p.muted.small', `Quelle: Open-Meteo (DWD, ECMWF u. a.), höhenangepasst. Stand: ${fmtTime(new Date(wx.fetchedAt))} Uhr.`));
-  if (ctx?.onRefresh) put(box, h('button.btn.small', { onclick: ctx.onRefresh }, '↻ Wetter neu laden'));
+  put(box, h('p.muted.small', $t('Quelle: Open-Meteo (DWD, ECMWF u. a.), höhenangepasst. Stand: {0} Uhr.', fmtTime(new Date(wx.fetchedAt)))));
+  if (ctx?.onRefresh) put(box, h('button.btn.small', { onclick: ctx.onRefresh }, $t('↻ Wetter neu laden')));
 }
 
 function cell(label, value) { return h('div.wx-cell', h('span.muted', label), h('b', value)); }
@@ -277,24 +278,24 @@ export async function loadBestDays(track, startHHMM, durationH, span = 1) {
 export function renderBestDays(box, days, selectedDate, onPick) {
   box.replaceChildren();
   if (!days) return;
-  if (days.loading) { put(box, h('p.muted', 'Vergleiche die nächsten 16 Tage …')); return; }
+  if (days.loading) { put(box, h('p.muted', $t('Vergleiche die nächsten 16 Tage …'))); return; }
   if (days.error) { put(box, h('div.warn.bad', days.error)); return; }
   const row = h('div.bestdays');
   for (const d of days) {
     const cls = d.score >= 70 ? 'good' : d.score >= 45 ? 'mid' : 'bad';
     const dt = new Date(`${d.date}T12:00:00`);
     put(row, h(`button.bd.${cls}${d.date === selectedDate ? '.sel' : ''}${d.uncertain ? '.unc' : ''}`, {
-      title: `${fmtDate(d.date)}: Regenrisiko ${fmtInt(d.maxProb)} %, Böen bis ${fmtInt(d.maxGust)} km/h`
-        + `${d.thunder ? ', Gewitterrisiko' : ''}${d.uncertain ? ' (unsichere Vorhersage)' : ''}`,
+      title: $t('{0}: Regenrisiko {1} %, Böen bis {2} km/h', fmtDate(d.date), fmtInt(d.maxProb), fmtInt(d.maxGust))
+        + `${d.thunder ? $t(', Gewitterrisiko') : ''}${d.uncertain ? $t(' (unsichere Vorhersage)') : ''}`,
       onclick: () => onPick(d.date),
     },
-    h('span.bd-wd', dt.toLocaleDateString('de-DE', { weekday: 'short' })),
+    h('span.bd-wd', dt.toLocaleDateString(LOCALE, { weekday: 'short' })),
     h('span.bd-day', `${dt.getDate()}.${dt.getMonth() + 1}.`),
     h('span.bd-ic', d.thunder === 2 ? '⛈️' : wmoIcon(d.worst)),
     h('span.bd-score', String(d.score))));
   }
   const span = days[0]?.span || 1;
   put(box, row, h('p.muted.small', span > 1
-    ? `Punkte 0–100 für alle ${span} Tourentage ab diesem Starttag (der schlechteste Tag zählt doppelt). Grün = gut. Blass = unsichere Vorhersage. Klick setzt den Starttag.`
-    : 'Punkte 0–100 für dein Zeitfenster (Regen, Wind, Gewitter, Kälte). Grün = gut. Ab Tag 8 unsicher (blass). Klick setzt das Datum.'));
+    ? $t('Punkte 0–100 für alle {0} Tourentage ab diesem Starttag (der schlechteste Tag zählt doppelt). Grün = gut. Blass = unsichere Vorhersage. Klick setzt den Starttag.', span)
+    : $t('Punkte 0–100 für dein Zeitfenster (Regen, Wind, Gewitter, Kälte). Grün = gut. Ab Tag 8 unsicher (blass). Klick setzt das Datum.')));
 }

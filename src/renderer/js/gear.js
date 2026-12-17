@@ -1,6 +1,8 @@
 // Ausrüstung: Inventar (mit Gewicht), Vorschlagsregeln (mit Begründung), Packliste pro Tour.
 import { h, put, fmtInt, fmt1, fmtDur, uid } from './util.js';
+import { $t, tx } from './i18n.js';
 
+// i18n-off – Kategorien und Standardteile sind gespeicherte Daten (deutsche Kennungen); angezeigt wird die Übersetzung
 export const CATEGORIES = [
   'Am Körper', 'Bekleidung', 'Rucksack', 'Schutz', 'Sicherheit & Erste Hilfe', 'Essen & Trinken', 'Kochen',
   'Navigation & Elektronik', 'Übernachtung', 'Alpin & Winter', 'Sonstiges', 'Aufgaben',
@@ -104,35 +106,36 @@ export function migrateGear(gear, version = 1) {
   return { gear: out, added };
 }
 
+// i18n-on
 // Verständliche Namen für Stichwörter (wenn kein passendes Teil im Inventar ist)
 export const TAG_NAMES = {
-  regen: 'Regenschutz', starkregen: 'Regenhose', kuehl: 'Wärmeschicht', kalt: 'warme Kleidung', wind: 'Windschutz',
-  sonne: 'Sonnenschutz', 'schnee-sonne': 'Gletscherbrille', dunkel: 'Stirnlampe', lang: 'Powerbank', stoecke: 'Stöcke',
-  schnee: 'Grödel/Spikes', schneeschuh: 'Schneeschuhe', eis: 'Steigeisen + Pickel', seil: 'Seil, Gurt und Spaltenbergungsmaterial',
-  'lawine-notfall': 'LVS-Gerät, Sonde, Schaufel', lawine: 'Lawinenbericht', zecken: 'Zeckenschutz', insekten: 'Insektenschutz',
-  helm: 'Helm', klettersteig: 'Klettersteigset', navigation: 'Papierkarte', abgelegen: 'Biwaksack', huette: 'Hüttenschlafsack',
-  schlafsack: 'Schlafsack', biwak: 'Isomatte', kocher: 'Kocher + Gas', hygiene: 'Feuchttücher',
-  uebernachtung: 'Übernachtungs-Kleinkram', 'winterraum-info': 'Winterraum-Infos',
-  toilette: 'Toilettenschaufel', 'viel-wasser': 'Trinkbeutel', 'huetten-route': 'Hütten-Öffnungszeiten',
+  regen: $t('Regenschutz'), starkregen: $t('Regenhose'), kuehl: $t('Wärmeschicht'), kalt: $t('warme Kleidung'), wind: $t('Windschutz'),
+  sonne: $t('Sonnenschutz'), 'schnee-sonne': $t('Gletscherbrille'), dunkel: $t('Stirnlampe'), lang: $t('Powerbank'), stoecke: $t('Stöcke'),
+  schnee: $t('Grödel/Spikes'), schneeschuh: $t('Schneeschuhe'), eis: $t('Steigeisen + Pickel'), seil: $t('Seil, Gurt und Spaltenbergungsmaterial'),
+  'lawine-notfall': $t('LVS-Gerät, Sonde, Schaufel'), lawine: $t('Lawinenbericht'), zecken: $t('Zeckenschutz'), insekten: $t('Insektenschutz'),
+  helm: $t('Helm'), klettersteig: $t('Klettersteigset'), navigation: $t('Papierkarte'), abgelegen: $t('Biwaksack'), huette: $t('Hüttenschlafsack'),
+  schlafsack: $t('Schlafsack'), biwak: $t('Isomatte'), kocher: $t('Kocher + Gas'), hygiene: $t('Feuchttücher'),
+  uebernachtung: $t('Übernachtungs-Kleinkram'), 'winterraum-info': $t('Winterraum-Infos'),
+  toilette: $t('Toilettenschaufel'), 'viel-wasser': $t('Trinkbeutel'), 'huetten-route': $t('Hütten-Öffnungszeiten'),
 };
 
 // Wann ein Teil vorgeschlagen wird – verständlich formuliert (für den Bearbeiten-Dialog)
 export const TAG_WHEN = [
-  ['regen', 'Regenrisiko'], ['starkregen', 'viel Regen'], ['kuehl', 'unter 12 °C'], ['kalt', 'unter 5 °C'],
-  ['wind', 'starkem Wind'], ['sonne', 'starker Sonne'], ['schnee-sonne', 'Schnee in der Höhe / Gletscher (Blendung)'],
-  ['dunkel', 'Dunkelheit oder Übernachtung'], ['lang', 'langen Touren (über 5 h) und mehreren Tagen'],
-  ['stoecke', 'viel Abstieg (über 700 Hm)'], ['schnee', 'Schnee und Eis'], ['schneeschuh', 'tiefem Schnee'],
-  ['eis', 'Gletscher oder Eis im Steilgelände'], ['seil', 'Gletscher (Seilschaft)'],
-  ['lawine-notfall', 'Lawinengefahr oder Steilgelände bei Schnee'], ['lawine', 'Winterhalbjahr (Lagebericht)'],
-  ['zecken', 'Zeckenzeit in tiefen Lagen'], ['insekten', 'Sommer in tiefen Lagen'],
-  ['helm', 'Klettersteig, Steinschlag, Alpinwegen'], ['klettersteig', 'Klettersteigen'],
-  ['navigation', 'anspruchsvollen oder langen Touren'], ['abgelegen', 'abgelegenen oder alpinen Touren'],
-  ['uebernachtung', 'jeder Übernachtung'], ['huette', 'Hüttenübernachtung'], ['winterraum-info', 'Winterraum'],
-  ['schlafsack', 'Winterraum oder Biwak'], ['biwak', 'Biwak / Zelt'], ['kocher', 'Selbstversorgung'],
-  ['hygiene', 'langen und mehrtägigen Touren'], ['toilette', 'Touren ohne Toilette unterwegs'],
-  ['viel-wasser', 'viel Wasser zu tragen'], ['huetten-route', 'Hütten in der Nebensaison'],
+  ['regen', $t('Regenrisiko')], ['starkregen', $t('viel Regen')], ['kuehl', $t('unter 12 °C')], ['kalt', $t('unter 5 °C')],
+  ['wind', $t('starkem Wind')], ['sonne', $t('starker Sonne')], ['schnee-sonne', $t('Schnee in der Höhe / Gletscher (Blendung)')],
+  ['dunkel', $t('Dunkelheit oder Übernachtung')], ['lang', $t('langen Touren (über 5 h) und mehreren Tagen')],
+  ['stoecke', $t('viel Abstieg (über 700 Hm)')], ['schnee', $t('Schnee und Eis')], ['schneeschuh', $t('tiefem Schnee')],
+  ['eis', $t('Gletscher oder Eis im Steilgelände')], ['seil', $t('Gletscher (Seilschaft)')],
+  ['lawine-notfall', $t('Lawinengefahr oder Steilgelände bei Schnee')], ['lawine', $t('Winterhalbjahr (Lagebericht)')],
+  ['zecken', $t('Zeckenzeit in tiefen Lagen')], ['insekten', $t('Sommer in tiefen Lagen')],
+  ['helm', $t('Klettersteig, Steinschlag, Alpinwegen')], ['klettersteig', $t('Klettersteigen')],
+  ['navigation', $t('anspruchsvollen oder langen Touren')], ['abgelegen', $t('abgelegenen oder alpinen Touren')],
+  ['uebernachtung', $t('jeder Übernachtung')], ['huette', $t('Hüttenübernachtung')], ['winterraum-info', $t('Winterraum')],
+  ['schlafsack', $t('Winterraum oder Biwak')], ['biwak', $t('Biwak / Zelt')], ['kocher', $t('Selbstversorgung')],
+  ['hygiene', $t('langen und mehrtägigen Touren')], ['toilette', $t('Touren ohne Toilette unterwegs')],
+  ['viel-wasser', $t('viel Wasser zu tragen')], ['huetten-route', $t('Hütten in der Nebensaison')],
 ];
-export const LOCKED_CATS = ['Am Körper', 'Aufgaben'];
+export const LOCKED_CATS = ['Am Körper', 'Aufgaben']; // i18n-skip
 
 // Kategorienliste: gespeicherte Reihenfolge plus alle, die im Inventar vorkommen
 export function categoryList(saved, gear) {
@@ -143,21 +146,21 @@ export function categoryList(saved, gear) {
 }
 
 export function gasAdvice(t) {
-  if (t == null || !Number.isFinite(t)) return 'Schraubkartusche (Butan/Propan)';
-  if (t >= 5) return `normale Schraubkartusche (Butan/Propan) reicht bei ${fmtInt(t)} °C`;
-  if (t >= -5) return `Winterkartusche (Isobutan/Propan) – bei ${fmtInt(t)} °C verliert normales Gas Druck; Kartusche nachts in den Schlafsack`;
-  if (t >= -15) return `Winterkartusche mit hohem Propananteil, vor dem Kochen körpernah wärmen (${fmtInt(t)} °C)`;
-  return `bei ${fmtInt(t)} °C funktionieren Gaskartuschen kaum noch – besser Benzinkocher`;
+  if (t == null || !Number.isFinite(t)) return $t('Schraubkartusche (Butan/Propan)');
+  if (t >= 5) return $t('normale Schraubkartusche (Butan/Propan) reicht bei {0} °C', fmtInt(t));
+  if (t >= -5) return $t('Winterkartusche (Isobutan/Propan) – bei {0} °C verliert normales Gas Druck; Kartusche nachts in den Schlafsack', fmtInt(t));
+  if (t >= -15) return $t('Winterkartusche mit hohem Propananteil, vor dem Kochen körpernah wärmen ({0} °C)', fmtInt(t));
+  return $t('bei {0} °C funktionieren Gaskartuschen kaum noch – besser Benzinkocher', fmtInt(t));
 }
 
 // Liegt Schnee/Eis? Gibt die Begründung zurück oder null.
 function snowy(c) {
-  if (c.wx?.mode === 'forecast' && c.wx.agg.maxSnow > 0.02) return `Schnee am Weg (bis ${fmtInt(c.wx.agg.maxSnow * 100)} cm)`;
-  if (c.wx?.mode === 'forecast' && c.wx.agg.minFreezing < c.track.maxEle) return `Nullgradgrenze (${fmtInt(c.wx.agg.minFreezing)} m) unter dem höchsten Punkt`;
-  if (c.clim && c.clim.snowDays >= 0.15) return 'in dieser Jahreszeit oft Neuschnee in dieser Höhe';
-  if ((c.month >= 11 || c.month <= 4) && c.track.maxEle > 1300) return 'Winter/Frühjahr: Schnee und Eis in dieser Höhe wahrscheinlich';
-  if (c.month === 10 && c.track.maxEle > 1800) return 'Herbst: vereiste Stellen auf Nordseiten möglich';
-  if (c.month === 5 && c.track.maxEle > 1900) return 'Frühsommer: Altschneefelder in der Höhe';
+  if (c.wx?.mode === 'forecast' && c.wx.agg.maxSnow > 0.02) return $t('Schnee am Weg (bis {0} cm)', fmtInt(c.wx.agg.maxSnow * 100));
+  if (c.wx?.mode === 'forecast' && c.wx.agg.minFreezing < c.track.maxEle) return $t('Nullgradgrenze ({0} m) unter dem höchsten Punkt', fmtInt(c.wx.agg.minFreezing));
+  if (c.clim && c.clim.snowDays >= 0.15) return $t('in dieser Jahreszeit oft Neuschnee in dieser Höhe');
+  if ((c.month >= 11 || c.month <= 4) && c.track.maxEle > 1300) return $t('Winter/Frühjahr: Schnee und Eis in dieser Höhe wahrscheinlich');
+  if (c.month === 10 && c.track.maxEle > 1800) return $t('Herbst: vereiste Stellen auf Nordseiten möglich');
+  if (c.month === 5 && c.track.maxEle > 1900) return $t('Frühsommer: Altschneefelder in der Höhe');
   return null;
 }
 
@@ -165,109 +168,109 @@ function snowy(c) {
 // Jede Regel prüft die Tour und gibt eine Begründung zurück (oder nichts).
 export const RULES = [
   { tags: ['regen'], test: (c) => {
-    if (c.wx?.mode === 'forecast' && c.wx.agg.maxPrecProb >= 30) return `Regenrisiko bis ${fmtInt(c.wx.agg.maxPrecProb)} %`;
-    if (c.clim && c.clim.rainDays >= 0.3) return `in dieser Jahreszeit regnet es an ${fmtInt(c.clim.rainDays * 100)} % der Tage`;
+    if (c.wx?.mode === 'forecast' && c.wx.agg.maxPrecProb >= 30) return $t('Regenrisiko bis {0} %', fmtInt(c.wx.agg.maxPrecProb));
+    if (c.clim && c.clim.rainDays >= 0.3) return $t('in dieser Jahreszeit regnet es an {0} % der Tage', fmtInt(c.clim.rainDays * 100));
     return null;
   } },
   { tags: ['starkregen'], test: (c) => {
-    if (c.wx?.mode === 'forecast' && (c.wx.agg.maxPrecProb >= 60 || c.wx.agg.precSum >= 5)) return 'viel Regen angesagt';
-    if (c.clim && c.clim.heavyRainDays >= 0.2) return 'häufig Starkregen in dieser Jahreszeit';
+    if (c.wx?.mode === 'forecast' && (c.wx.agg.maxPrecProb >= 60 || c.wx.agg.precSum >= 5)) return $t('viel Regen angesagt');
+    if (c.clim && c.clim.heavyRainDays >= 0.2) return $t('häufig Starkregen in dieser Jahreszeit');
     return null;
   } },
-  { tags: ['kuehl'], test: (c) => (c.coldest < 12 ? `bis ${fmtInt(c.coldest)} °C (gefühlt)${c.coldSrc}` : null) },
-  { tags: ['kalt'], test: (c) => (c.coldest < 5 ? `bis ${fmtInt(c.coldest)} °C (gefühlt)${c.coldSrc}` : null) },
-  { tags: ['wind'], test: (c) => (c.gust >= 45 ? `Böen bis ${fmtInt(c.gust)} km/h` : null) },
+  { tags: ['kuehl'], test: (c) => (c.coldest < 12 ? $t('bis {0} °C (gefühlt){1}', fmtInt(c.coldest), c.coldSrc) : null) },
+  { tags: ['kalt'], test: (c) => (c.coldest < 5 ? $t('bis {0} °C (gefühlt){1}', fmtInt(c.coldest), c.coldSrc) : null) },
+  { tags: ['wind'], test: (c) => (c.gust >= 45 ? $t('Böen bis {0} km/h', fmtInt(c.gust)) : null) },
   { tags: ['sonne'], test: (c) => {
-    if (c.wx?.mode === 'forecast' && c.wx.agg.maxUv >= 4) return `UV-Index bis ${fmt1(c.wx.agg.maxUv)}`;
-    if (c.track.maxEle >= 1800) return 'starke Sonne in der Höhe (auch bei Wolken)';
-    if (c.month >= 4 && c.month <= 9) return 'Sonnenschutz im Sommerhalbjahr';
+    if (c.wx?.mode === 'forecast' && c.wx.agg.maxUv >= 4) return $t('UV-Index bis {0}', fmt1(c.wx.agg.maxUv));
+    if (c.track.maxEle >= 1800) return $t('starke Sonne in der Höhe (auch bei Wolken)');
+    if (c.month >= 4 && c.month <= 9) return $t('Sonnenschutz im Sommerhalbjahr');
     return null;
   } },
   { tags: ['schnee-sonne'], test: (c) => {
-    if (c.glacier) return 'Gletscher: extreme Blendung – Kategorie 4, seitlich geschlossen';
+    if (c.glacier) return $t('Gletscher: extreme Blendung – Kategorie 4, seitlich geschlossen');
     const sn = snowy(c);
-    if (sn && c.track.maxEle >= 1800) return 'Schnee in der Höhe blendet stark (Schneeblindheit)';
+    if (sn && c.track.maxEle >= 1800) return $t('Schnee in der Höhe blendet stark (Schneeblindheit)');
     return null;
   } },
   { tags: ['dunkel'], test: (c) => {
-    if (c.sun && c.sun.bufferMin < 60) return c.sun.bufferMin < 0 ? 'Ankunft nach Sonnenuntergang!' : `nur ${fmtInt(c.sun.bufferMin)} min Puffer bis Sonnenuntergang`;
-    if (c.sun && c.sun.startBeforeSunrise) return 'Start vor Sonnenaufgang';
-    if (c.stays.length) return 'Übernachtung: für Lager, Toilette und frühen Aufbruch';
-    if (c.track.totalHours > 8) return 'lange Tour – für den Notfall';
+    if (c.sun && c.sun.bufferMin < 60) return c.sun.bufferMin < 0 ? $t('Ankunft nach Sonnenuntergang!') : $t('nur {0} min Puffer bis Sonnenuntergang', fmtInt(c.sun.bufferMin));
+    if (c.sun && c.sun.startBeforeSunrise) return $t('Start vor Sonnenaufgang');
+    if (c.stays.length) return $t('Übernachtung: für Lager, Toilette und frühen Aufbruch');
+    if (c.track.totalHours > 8) return $t('lange Tour – für den Notfall');
     return null;
   } },
-  { tags: ['lang'], test: (c) => (c.days > 1 ? `${c.days} Tage unterwegs` : c.track.totalHours > 5 ? `${fmtDur(c.track.totalHours)} unterwegs` : null) },
-  { tags: ['stoecke'], test: (c) => (c.track.down > 700 ? `${fmtInt(c.track.down)} m Abstieg – schont die Knie` : null) },
+  { tags: ['lang'], test: (c) => (c.days > 1 ? $t('{0} Tage unterwegs', c.days) : c.track.totalHours > 5 ? `${fmtDur(c.track.totalHours)} unterwegs` : null) },
+  { tags: ['stoecke'], test: (c) => (c.track.down > 700 ? $t('{0} m Abstieg – schont die Knie', fmtInt(c.track.down)) : null) },
   { tags: ['schnee'], test: (c) => snowy(c) },
   { tags: ['schneeschuh'], test: (c) => {
-    if (c.wx?.mode === 'forecast' && c.wx.agg.maxSnow >= 0.2) return `Schneehöhe bis ${fmtInt(c.wx.agg.maxSnow * 100)} cm – sonst sinkst du tief ein`;
-    if (c.clim && (c.month === 12 || c.month <= 3) && c.track.maxEle > 1200 && c.clim.snowDays >= 0.15) return 'Winter: meist geschlossene Schneedecke';
-    if (!c.wx && (c.month === 12 || c.month <= 3) && c.track.maxEle > 1400) return 'Winter: je nach Schneelage';
+    if (c.wx?.mode === 'forecast' && c.wx.agg.maxSnow >= 0.2) return $t('Schneehöhe bis {0} cm – sonst sinkst du tief ein', fmtInt(c.wx.agg.maxSnow * 100));
+    if (c.clim && (c.month === 12 || c.month <= 3) && c.track.maxEle > 1200 && c.clim.snowDays >= 0.15) return $t('Winter: meist geschlossene Schneedecke');
+    if (!c.wx && (c.month === 12 || c.month <= 3) && c.track.maxEle > 1400) return $t('Winter: je nach Schneelage');
     return null;
   } },
   { tags: ['eis'], test: (c) => {
-    if (c.glacier) return 'Gletscher: Steigeisen und Pickel sind Pflicht';
-    if (snowy(c) && c.track.sacMax >= 3 && c.track.maxEle >= 2000) return 'Schnee/Eis in steilem Gelände (T3+) – Grödel reichen hier oft nicht';
+    if (c.glacier) return $t('Gletscher: Steigeisen und Pickel sind Pflicht');
+    if (snowy(c) && c.track.sacMax >= 3 && c.track.maxEle >= 2000) return $t('Schnee/Eis in steilem Gelände (T3+) – Grödel reichen hier oft nicht');
     return null;
   } },
-  { tags: ['seil'], test: (c) => (c.glacier ? 'Gletscher nur in Seilschaft mit Spaltenbergung' : null) },
+  { tags: ['seil'], test: (c) => (c.glacier ? $t('Gletscher nur in Seilschaft mit Spaltenbergung') : null) },
   { tags: ['lawine-notfall'], test: (c) => {
     if (!snowy(c)) return null;
     const parts = [];
-    if (c.avalanche?.level >= 2) parts.push(`Lawinengefahr Stufe ${c.avalanche.level}`);
-    if (c.track.slopeMax >= 30) parts.push(`Gelände bis ${fmtInt(c.track.slopeMax)}° am Weg`);
+    if (c.avalanche?.level >= 2) parts.push($t('Lawinengefahr Stufe {0}', c.avalanche.level));
+    if (c.track.slopeMax >= 30) parts.push($t('Gelände bis {0}° am Weg', fmtInt(c.track.slopeMax)));
     if (!parts.length) return null;
-    return `${parts.join(', ')} – LVS, Sonde und Schaufel gehören zusammen (nur mit Übung sinnvoll)`;
+    return $t('{0} – LVS, Sonde und Schaufel gehören zusammen (nur mit Übung sinnvoll)', parts.join(', '));
   } },
   { tags: ['lawine'], test: (c) => {
-    if (c.avalanche?.level) return `aktuell Stufe ${c.avalanche.level} – Details im Reiter „Wetter“`;
-    return (c.month >= 11 || c.month <= 5) && c.track.maxEle > 1300 ? 'Winterhalbjahr im Gebirge' : null;
+    if (c.avalanche?.level) return $t('aktuell Stufe {0} – Details im Reiter „Wetter“', c.avalanche.level);
+    return (c.month >= 11 || c.month <= 5) && c.track.maxEle > 1300 ? $t('Winterhalbjahr im Gebirge') : null;
   } },
-  { tags: ['zecken'], test: (c) => (c.month >= 3 && c.month <= 11 && c.track.minEle < 1500 ? 'Zeckenzeit, Weg unter 1.500 m (FSME-Gebiet)' : null) },
-  { tags: ['insekten'], test: (c) => (c.month >= 6 && c.month <= 8 && c.track.minEle < 1200 ? 'Sommer, tiefe Lagen' : null) },
+  { tags: ['zecken'], test: (c) => (c.month >= 3 && c.month <= 11 && c.track.minEle < 1500 ? $t('Zeckenzeit, Weg unter 1.500 m (FSME-Gebiet)') : null) },
+  { tags: ['insekten'], test: (c) => (c.month >= 6 && c.month <= 8 && c.track.minEle < 1200 ? $t('Sommer, tiefe Lagen') : null) },
   { tags: ['helm'], test: (c) => {
-    if (c.track.ferrataDist > 0) return 'Klettersteig auf der Route';
-    if (c.glacier) return 'Gletscher/Hochtour';
-    if (c.track.sacMax >= 4) return `Abschnitte ${['', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6'][c.track.sacMax]} – Steinschlag möglich`;
+    if (c.track.ferrataDist > 0) return $t('Klettersteig auf der Route');
+    if (c.glacier) return $t('Gletscher/Hochtour');
+    if (c.track.sacMax >= 4) return $t('Abschnitte {0} – Steinschlag möglich', ['', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6'][c.track.sacMax]);
     return null;
   } },
-  { tags: ['klettersteig'], test: (c) => (c.track.ferrataDist > 0 ? `${fmtInt(c.track.ferrataDist)} m Klettersteig` : null) },
-  { tags: ['navigation'], test: (c) => (c.track.sacMax >= 3 || c.track.totalHours > 6 || c.days > 1 ? 'anspruchsvoll/lang – falls der Akku leer ist' : null) },
+  { tags: ['klettersteig'], test: (c) => (c.track.ferrataDist > 0 ? $t('{0} m Klettersteig', fmtInt(c.track.ferrataDist)) : null) },
+  { tags: ['navigation'], test: (c) => (c.track.sacMax >= 3 || c.track.totalHours > 6 || c.days > 1 ? $t('anspruchsvoll/lang – falls der Akku leer ist') : null) },
   { tags: ['abgelegen'], test: (c) => {
-    if (c.track.sacMax >= 4 || c.glacier) return 'alpines Gelände';
-    if (c.track.totalHours > 6 && !c.pois.some((p) => p.kind === 'hut')) return 'lange Tour ohne Hütte unterwegs';
-    if ((c.month >= 11 || c.month <= 4) && c.track.totalHours > 4) return 'Winter: wer liegen bleibt, kühlt schnell aus';
+    if (c.track.sacMax >= 4 || c.glacier) return $t('alpines Gelände');
+    if (c.track.totalHours > 6 && !c.pois.some((p) => p.kind === 'hut')) return $t('lange Tour ohne Hütte unterwegs');
+    if ((c.month >= 11 || c.month <= 4) && c.track.totalHours > 4) return $t('Winter: wer liegen bleibt, kühlt schnell aus');
     return null;
   } },
-  { tags: ['huette'], test: (c) => (c.stays.includes('huette') ? 'Übernachtung auf der Hütte' : null) },
-  { tags: ['uebernachtung'], test: (c) => (c.stays.length ? `Übernachtung (${[...new Set(c.stays)].map((s) => ({ huette: 'Hütte', winterraum: 'Winterraum', biwak: 'Biwak' }[s])).join(', ')})` : null) },
-  { tags: ['winterraum-info'], test: (c) => (c.stays.includes('winterraum') ? 'Winterraum: oft nur mit AV-Schlüssel zugänglich, Decken meist vorhanden, Holz knapp' : null) },
+  { tags: ['huette'], test: (c) => (c.stays.includes('huette') ? $t('Übernachtung auf der Hütte') : null) },
+  { tags: ['uebernachtung'], test: (c) => (c.stays.length ? $t('Übernachtung ({0})', [...new Set(c.stays)].map((s) => ({ huette: $t('Hütte'), winterraum: $t('Winterraum'), biwak: $t('Biwak') }[s])).join(', ')) : null) },
+  { tags: ['winterraum-info'], test: (c) => (c.stays.includes('winterraum') ? $t('Winterraum: oft nur mit AV-Schlüssel zugänglich, Decken meist vorhanden, Holz knapp') : null) },
   { tags: ['schlafsack'], test: (c) => {
     if (!c.stays.includes('winterraum') && !c.stays.includes('biwak')) return null;
-    return c.nightMin != null ? `Nacht bis ${fmtInt(c.nightMin)} °C → Schlafsack mit Komfortbereich ≤ ${fmtInt(c.nightMin)} °C`
-      : 'Übernachtung ohne Hüttenbetrieb (Decken oft klamm und kalt)';
+    return c.nightMin != null ? $t('Nacht bis {0} °C → Schlafsack mit Komfortbereich ≤ {1} °C', fmtInt(c.nightMin), fmtInt(c.nightMin))
+      : $t('Übernachtung ohne Hüttenbetrieb (Decken oft klamm und kalt)');
   } },
-  { tags: ['biwak'], test: (c) => (c.stays.includes('biwak') ? `Biwak/Zelt${c.nightMin != null ? ` – Nacht bis ${fmtInt(c.nightMin)} °C, Isomatte mit hohem R-Wert` : ''}` : null) },
+  { tags: ['biwak'], test: (c) => (c.stays.includes('biwak') ? $t('Biwak/Zelt{0}', c.nightMin != null ? $t(' – Nacht bis {0} °C, Isomatte mit hohem R-Wert', fmtInt(c.nightMin)) : '') : null) },
   { tags: ['kocher'], test: (c) => {
     const self = c.stays.filter((s) => s === 'winterraum' || s === 'biwak').length;
     if (!self) return null;
     const winter = c.coldest < 0;
     const grams = self * (winter ? 180 : 100);
-    return `Selbstversorgung (${self} ${self === 1 ? 'Nacht' : 'Nächte'}), ca. ${grams} g Gas${winter ? ' inkl. Schnee schmelzen' : ''} – ${gasAdvice(c.nightMin ?? c.coldest)}`;
+    return $t('Selbstversorgung ({0} {1}), ca. {2} g Gas{3} – {4}', self, self === 1 ? $t('Nacht') : $t('Nächte'), grams, winter ? $t(' inkl. Schnee schmelzen') : '', gasAdvice(c.nightMin ?? c.coldest));
   } },
   { tags: ['huetten-route'], test: (c) => {
     const huts = c.pois.filter((p) => p.kind === 'hut' || p.kind === 'food');
-    return huts.length && (c.month <= 5 || c.month >= 10) ? 'Nebensaison – viele Hütten haben zu' : null;
+    return huts.length && (c.month <= 5 || c.month >= 10) ? $t('Nebensaison – viele Hütten haben zu') : null;
   } },
-  { tags: ['hygiene'], test: (c) => (c.days > 1 ? 'mehrere Tage unterwegs' : c.track.totalHours > 5 ? 'lange unterwegs' : null) },
+  { tags: ['hygiene'], test: (c) => (c.days > 1 ? $t('mehrere Tage unterwegs') : c.track.totalHours > 5 ? $t('lange unterwegs') : null) },
   { tags: ['toilette'], test: (c) => {
-    if (c.stays.includes('biwak')) return 'Biwak: Notdurft 15–20 cm tief vergraben, mind. 50 m von Wasser und Weg, Papier wieder mitnehmen';
+    if (c.stays.includes('biwak')) return $t('Biwak: Notdurft 15–20 cm tief vergraben, mind. 50 m von Wasser und Weg, Papier wieder mitnehmen');
     const hutOnRoute = c.pois.some((p) => p.kind === 'hut' || p.kind === 'food');
-    if (c.track.totalHours > 5 && !hutOnRoute) return 'keine Hütte/Toilette unterwegs – vergraben (15–20 cm), Papier mitnehmen';
+    if (c.track.totalHours > 5 && !hutOnRoute) return $t('keine Hütte/Toilette unterwegs – vergraben (15–20 cm), Papier mitnehmen');
     return null;
   } },
   { tags: ['viel-wasser'], test: (c) => (c.waterCarry >= 1.5
-    ? `${fmt1(c.waterCarry)} l zu tragen${c.coldest < 0 ? ' – im Frost friert der Schlauch: isolieren, oder lieber Thermoskanne' : ''}` : null) },
+    ? $t('{0} l zu tragen', fmt1(c.waterCarry)) + `${c.coldest < 0 ? $t(' – im Frost friert der Schlauch: isolieren, oder lieber Thermoskanne') : ''}` : null) },
 ];
 
 // Kontext für die Regeln aus Route, Wetter, Sonne, Punkten, Etappen und Lawinenlage
@@ -290,7 +293,7 @@ export function buildContext({ track, wx, sun, pois, glacier, stays = [], days =
     };
     const top = pts[pts.length - 1];
     coldest = (top.tmaxMean + top.tminMean) / 2 - 3;
-    coldSrc = ' – typisch für die Jahreszeit';
+    coldSrc = $t(' – typisch für die Jahreszeit');
     gust = Math.max(...pts.map((p) => p.gustMean ?? 0));
   }
   if (wx?.nights?.length) nightMin = Math.min(...wx.nights.map((n) => n.minTemp).filter((v) => v != null));
@@ -299,7 +302,7 @@ export function buildContext({ track, wx, sun, pois, glacier, stays = [], days =
     // ohne Wetterdaten: grobe Schätzung über die Höhe (ca. 0,6 °C pro 100 m)
     const valley = [2, 3, 6, 10, 14, 17, 19, 19, 15, 11, 6, 3][month - 1];
     coldest = valley - (Math.max(0, track.maxEle - 500) / 100) * 0.6 - 3;
-    coldSrc = ' – geschätzt aus Höhe und Monat';
+    coldSrc = $t(' – geschätzt aus Höhe und Monat');
   }
   return {
     track, wx, clim, sun, pois: pois || [], glacier: !!glacier || track.glacierDist > 0, stays, days, month,
@@ -354,129 +357,129 @@ const readTags = (box, old) => {
 };
 
 function itemEditor(it, sel, o) {
-  const draft = { name: it.name, cat: it.cat, g: it.g || 0, always: !!it.always };
+  const draft = { name: tx(it.name), cat: it.cat, g: it.g || 0, always: !!it.always };
   const tags = tagChecks(it.tags || []);
   const qty = sel?.qty ?? it.qty ?? 1;
   const nameIn = h('input', { value: draft.name, oninput: (e) => { draft.name = e.target.value; } });
   return h('div.gear-editor',
-    h('div.ed-title', 'Im Inventar – gilt für alle Touren'),
+    h('div.ed-title', $t('Im Inventar – gilt für alle Touren')),
     h('div.row',
-      h('label.field', h('span', 'Name'), nameIn),
-      h('label.field.narrow', h('span', 'Gewicht (g)'), h('input', { type: 'number', min: 0, step: 10, value: draft.g, disabled: it.id === 'proviant', oninput: (e) => { draft.g = Number(e.target.value) || 0; } }))),
+      h('label.field', h('span', $t('Name')), nameIn),
+      h('label.field.narrow', h('span', $t('Gewicht (g)')), h('input', { type: 'number', min: 0, step: 10, value: draft.g, disabled: it.id === 'proviant', oninput: (e) => { draft.g = Number(e.target.value) || 0; } }))),
     h('div.row',
-      h('label.field', h('span', 'Kategorie'), h('select', { onchange: (e) => { draft.cat = e.target.value; } },
-        o.categories.map((c) => h('option', { value: c, selected: c === draft.cat }, c)))),
-      h('label.check', h('input', { type: 'checkbox', checked: draft.always, onchange: (e) => { draft.always = e.target.checked; } }), 'Immer dabei')),
+      h('label.field', h('span', $t('Kategorie')), h('select', { onchange: (e) => { draft.cat = e.target.value; } },
+        o.categories.map((c) => h('option', { value: c, selected: c === draft.cat }, tx(c))))),
+      h('label.check', h('input', { type: 'checkbox', checked: draft.always, onchange: (e) => { draft.always = e.target.checked; } }), $t('Immer dabei'))),
     it.cat === 'Aufgaben' ? null : h('details.ed-tags', { open: (it.tags || []).some((t) => TAG_WHEN.some(([k]) => k === t)) },
-      h('summary.small', 'Automatisch vorschlagen bei …'), tags),
-    h('div.ed-title', 'Nur für diese Tour'),
+      h('summary.small', $t('Automatisch vorschlagen bei …')), tags),
+    h('div.ed-title', $t('Nur für diese Tour')),
     h('div.row',
-      h('label.field.narrow', h('span', 'Anzahl'), h('input.ed-qty', { type: 'number', min: 1, step: 1, value: qty })),
-      h('label.field', h('span', 'Notiz'), h('input.ed-note', { value: sel?.note || '', placeholder: 'z. B. Akku laden, frische Batterien' }))),
+      h('label.field.narrow', h('span', $t('Anzahl')), h('input.ed-qty', { type: 'number', min: 1, step: 1, value: qty })),
+      h('label.field', h('span', $t('Notiz')), h('input.ed-note', { value: sel?.note || '', placeholder: $t('z. B. Akku laden, frische Batterien') }))),
     h('div.row.ed-buttons',
-      h('button.btn.small', { title: 'Nach oben', onclick: () => o.ops.moveItem(it.id, -1) }, '↑'),
-      h('button.btn.small', { title: 'Nach unten', onclick: () => o.ops.moveItem(it.id, 1) }, '↓'),
+      h('button.btn.small', { title: $t('Nach oben'), onclick: () => o.ops.moveItem(it.id, -1) }, '↑'),
+      h('button.btn.small', { title: $t('Nach unten'), onclick: () => o.ops.moveItem(it.id, 1) }, '↓'),
       h('span.spacer'),
       h('button.btn.small.danger', { onclick: (e) => {
         if (e.target.dataset.sure) { openEd = null; o.ops.deleteItem(it.id); return; }
-        e.target.dataset.sure = '1'; e.target.textContent = 'Wirklich aus dem Inventar löschen?';
-      } }, '🗑 Löschen'),
-      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
+        e.target.dataset.sure = '1'; e.target.textContent = $t('Wirklich aus dem Inventar löschen?');
+      } }, $t('🗑 Löschen')),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, $t('Abbrechen')),
       h('button.btn.small.primary', { onclick: (e) => {
         const ed = e.target.closest('.gear-editor');
         if (!draft.name.trim()) { nameIn.focus(); return; }
         openEd = null;
         o.ops.updateItem(it.id, { ...draft, name: draft.name.trim(), tags: readTags(tags, it.tags) },
           { qty: Math.max(1, Number(ed.querySelector('.ed-qty').value) || 1), note: ed.querySelector('.ed-note').value.trim() });
-      } }, 'Speichern')));
+      } }, $t('Speichern'))));
 }
 
 function extraEditor(x, o) {
   const draft = { name: x.name, cat: x.cat, g: x.g || 0, qty: x.qty || 1, note: x.note || '' };
   return h('div.gear-editor',
-    h('div.ed-title', 'Nur für diese Tour'),
+    h('div.ed-title', $t('Nur für diese Tour')),
     h('div.row',
-      h('label.field', h('span', 'Name'), h('input', { value: draft.name, oninput: (e) => { draft.name = e.target.value; } })),
-      h('label.field.narrow', h('span', 'Gewicht (g)'), h('input', { type: 'number', min: 0, step: 10, value: draft.g, oninput: (e) => { draft.g = Number(e.target.value) || 0; } }))),
+      h('label.field', h('span', $t('Name')), h('input', { value: draft.name, oninput: (e) => { draft.name = e.target.value; } })),
+      h('label.field.narrow', h('span', $t('Gewicht (g)')), h('input', { type: 'number', min: 0, step: 10, value: draft.g, oninput: (e) => { draft.g = Number(e.target.value) || 0; } }))),
     h('div.row',
-      h('label.field', h('span', 'Kategorie'), h('select', { onchange: (e) => { draft.cat = e.target.value; } },
-        o.categories.map((c) => h('option', { value: c, selected: c === draft.cat }, c)))),
-      h('label.field.narrow', h('span', 'Anzahl'), h('input', { type: 'number', min: 1, value: draft.qty, oninput: (e) => { draft.qty = Math.max(1, Number(e.target.value) || 1); } }))),
-    h('label.field', h('span', 'Notiz'), h('input', { value: draft.note, oninput: (e) => { draft.note = e.target.value; } })),
+      h('label.field', h('span', $t('Kategorie')), h('select', { onchange: (e) => { draft.cat = e.target.value; } },
+        o.categories.map((c) => h('option', { value: c, selected: c === draft.cat }, tx(c))))),
+      h('label.field.narrow', h('span', $t('Anzahl')), h('input', { type: 'number', min: 1, value: draft.qty, oninput: (e) => { draft.qty = Math.max(1, Number(e.target.value) || 1); } }))),
+    h('label.field', h('span', $t('Notiz')), h('input', { value: draft.note, oninput: (e) => { draft.note = e.target.value; } })),
     h('div.row.ed-buttons',
-      h('button.btn.small', { title: 'Dauerhaft ins Inventar übernehmen', onclick: () => { openEd = null; o.ops.extraToInventory(x.id, draft); } }, '➜ Ins Inventar übernehmen'),
+      h('button.btn.small', { title: $t('Dauerhaft ins Inventar übernehmen'), onclick: () => { openEd = null; o.ops.extraToInventory(x.id, draft); } }, $t('➜ Ins Inventar übernehmen')),
       h('span.spacer'),
-      h('button.btn.small.danger', { onclick: () => { openEd = null; o.ops.deleteExtra(x.id); } }, '🗑 Entfernen'),
-      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
-      h('button.btn.small.primary', { onclick: () => { if (!draft.name.trim()) return; openEd = null; o.ops.updateExtra(x.id, { ...draft, name: draft.name.trim() }); } }, 'Speichern')));
+      h('button.btn.small.danger', { onclick: () => { openEd = null; o.ops.deleteExtra(x.id); } }, $t('🗑 Entfernen')),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, $t('Abbrechen')),
+      h('button.btn.small.primary', { onclick: () => { if (!draft.name.trim()) return; openEd = null; o.ops.updateExtra(x.id, { ...draft, name: draft.name.trim() }); } }, $t('Speichern'))));
 }
 
 function newItemEditor(cat, o) {
   const draft = { name: '', g: 0, qty: 1, note: '', scope: cat === 'Aufgaben' ? 'inv' : 'inv', always: false };
   const tags = tagChecks([]);
-  const nameIn = h('input', { placeholder: cat === 'Aufgaben' ? 'z. B. Hüttenschuhe einpacken' : 'z. B. Sitzkissen', oninput: (e) => { draft.name = e.target.value; } });
+  const nameIn = h('input', { placeholder: cat === 'Aufgaben' ? $t('z. B. Hüttenschuhe einpacken') : $t('z. B. Sitzkissen'), oninput: (e) => { draft.name = e.target.value; } });
   setTimeout(() => nameIn.focus(), 0);
   return h('div.gear-editor',
-    h('div.ed-title', `Neu in „${cat}“`),
+    h('div.ed-title', $t('Neu in „{0}“', tx(cat))),
     h('div.row',
-      h('label.field', h('span', 'Name'), nameIn),
-      cat === 'Aufgaben' ? null : h('label.field.narrow', h('span', 'Gewicht (g)'), h('input', { type: 'number', min: 0, step: 10, value: 0, oninput: (e) => { draft.g = Number(e.target.value) || 0; } })),
-      h('label.field.narrow', h('span', 'Anzahl'), h('input', { type: 'number', min: 1, value: 1, oninput: (e) => { draft.qty = Math.max(1, Number(e.target.value) || 1); } }))),
+      h('label.field', h('span', $t('Name')), nameIn),
+      cat === 'Aufgaben' ? null : h('label.field.narrow', h('span', $t('Gewicht (g)')), h('input', { type: 'number', min: 0, step: 10, value: 0, oninput: (e) => { draft.g = Number(e.target.value) || 0; } })),
+      h('label.field.narrow', h('span', $t('Anzahl')), h('input', { type: 'number', min: 1, value: 1, oninput: (e) => { draft.qty = Math.max(1, Number(e.target.value) || 1); } }))),
     h('div.row.scope',
-      h('label.check', h('input', { type: 'radio', name: 'scope', checked: true, onchange: () => { draft.scope = 'inv'; } }), 'Ins Inventar (für alle Touren)'),
-      h('label.check', h('input', { type: 'radio', name: 'scope', onchange: () => { draft.scope = 'tour'; } }), 'Nur für diese Tour')),
-    h('label.check', h('input', { type: 'checkbox', onchange: (e) => { draft.always = e.target.checked; } }), 'Immer dabei (nur bei Inventar)'),
-    cat === 'Aufgaben' ? null : h('details.ed-tags', h('summary.small', 'Automatisch vorschlagen bei … (nur bei Inventar)'), tags),
+      h('label.check', h('input', { type: 'radio', name: 'scope', checked: true, onchange: () => { draft.scope = 'inv'; } }), $t('Ins Inventar (für alle Touren)')),
+      h('label.check', h('input', { type: 'radio', name: 'scope', onchange: () => { draft.scope = 'tour'; } }), $t('Nur für diese Tour'))),
+    h('label.check', h('input', { type: 'checkbox', onchange: (e) => { draft.always = e.target.checked; } }), $t('Immer dabei (nur bei Inventar)')),
+    cat === 'Aufgaben' ? null : h('details.ed-tags', h('summary.small', $t('Automatisch vorschlagen bei … (nur bei Inventar)')), tags),
     h('div.row.ed-buttons', h('span.spacer'),
-      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, $t('Abbrechen')),
       h('button.btn.small.primary', { onclick: () => {
         if (!draft.name.trim()) { nameIn.focus(); return; }
         openEd = null;
         const base = { name: draft.name.trim(), cat, g: draft.g, qty: draft.qty, note: draft.note };
         if (draft.scope === 'tour') o.ops.addExtra(base);
         else o.ops.addItem({ ...base, always: draft.always, tags: readTags(tags, []) });
-      } }, 'Hinzufügen')));
+      } }, $t('Hinzufügen'))));
 }
 
 function categoryEditor(cat, o, isNew = false) {
-  let name = isNew ? '' : cat;
-  const input = h('input', { value: name, placeholder: 'z. B. Fotoausrüstung', oninput: (e) => { name = e.target.value; } });
+  let name = isNew ? '' : tx(cat);
+  const input = h('input', { value: name, placeholder: $t('z. B. Fotoausrüstung'), oninput: (e) => { name = e.target.value; } });
   setTimeout(() => input.focus(), 0);
   return h('div.gear-editor',
-    h('div.ed-title', isNew ? 'Neue Kategorie' : `Kategorie „${cat}“`),
-    h('label.field', h('span', 'Name'), input),
+    h('div.ed-title', isNew ? $t('Neue Kategorie') : $t('Kategorie „{0}“', tx(cat))),
+    h('label.field', h('span', $t('Name')), input),
     h('div.row.ed-buttons',
-      isNew ? null : h('button.btn.small', { title: 'Nach oben', onclick: () => o.ops.moveCategory(cat, -1) }, '↑'),
-      isNew ? null : h('button.btn.small', { title: 'Nach unten', onclick: () => o.ops.moveCategory(cat, 1) }, '↓'),
+      isNew ? null : h('button.btn.small', { title: $t('Nach oben'), onclick: () => o.ops.moveCategory(cat, -1) }, '↑'),
+      isNew ? null : h('button.btn.small', { title: $t('Nach unten'), onclick: () => o.ops.moveCategory(cat, 1) }, '↓'),
       h('span.spacer'),
       isNew ? null : h('button.btn.small.danger', { onclick: (e) => {
         if (e.target.dataset.sure) { openEd = null; o.ops.deleteCategory(cat); return; }
-        e.target.dataset.sure = '1'; e.target.textContent = 'Löschen? Teile wandern nach „Sonstiges“';
-      } }, '🗑 Löschen'),
-      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, 'Abbrechen'),
+        e.target.dataset.sure = '1'; e.target.textContent = $t('Löschen? Teile wandern nach „Sonstiges“');
+      } }, $t('🗑 Löschen')),
+      h('button.btn.small', { onclick: () => { openEd = null; o.ops.rerender(); } }, $t('Abbrechen')),
       h('button.btn.small.primary', { onclick: () => {
         const n = name.trim();
         if (!n) { input.focus(); return; }
         openEd = null;
         if (isNew) o.ops.addCategory(n); else o.ops.renameCategory(cat, n);
-      } }, isNew ? 'Anlegen' : 'Speichern')));
+      } }, isNew ? $t('Anlegen') : $t('Speichern'))));
 }
 
 function templatesCard(o) {
   let name = '';
   const t = o.templates || [];
   return h(`details.card.templates${openEd?.type === 'tpl' ? '' : ''}`, { open: openEd?.type === 'tpl' },
-    h('summary', { onclick: () => { openEd = openEd?.type === 'tpl' ? null : { type: 'tpl' }; } }, `📋 Packlisten-Vorlagen${t.length ? ` (${t.length})` : ''}`),
-    h('p.muted.small', 'Speichere die aktuelle Packliste als Vorlage (z. B. „Skitour“, „Klettersteig“, „Hüttentour“) und wende sie später mit einem Klick an. '
-      + '„Hinzufügen“ hakt die Teile der Vorlage zusätzlich an, „Ersetzen“ macht die Liste genau wie die Vorlage.'),
+    h('summary', { onclick: () => { openEd = openEd?.type === 'tpl' ? null : { type: 'tpl' }; } }, $t('📋 Packlisten-Vorlagen{0}', t.length ? ` (${t.length})` : '')),
+    h('p.muted.small', $t('Speichere die aktuelle Packliste als Vorlage (z. B. „Skitour“, „Klettersteig“, „Hüttentour“) und wende sie später mit einem Klick an. ')
+      + $t('„Hinzufügen“ hakt die Teile der Vorlage zusätzlich an, „Ersetzen“ macht die Liste genau wie die Vorlage.')),
     t.length ? h('div.tpl-list', t.map((x) => h('div.tpl-row',
-      h('span', h('b', x.name), h('span.small.muted', ` ${x.items.length + (x.extras?.length || 0)} Teile`)),
-      h('button.btn.small', { onclick: () => o.ops.applyTemplate(x.id, 'add') }, 'Hinzufügen'),
-      h('button.btn.small', { onclick: () => o.ops.applyTemplate(x.id, 'replace') }, 'Ersetzen'),
-      h('button.btn.small.danger', { title: 'Vorlage löschen', onclick: () => o.ops.deleteTemplate(x.id) }, '✕')))) : null,
+      h('span', h('b', x.name), h('span.small.muted', $t(' {0} Teile', x.items.length + (x.extras?.length || 0)))),
+      h('button.btn.small', { onclick: () => o.ops.applyTemplate(x.id, 'add') }, $t('Hinzufügen')),
+      h('button.btn.small', { onclick: () => o.ops.applyTemplate(x.id, 'replace') }, $t('Ersetzen')),
+      h('button.btn.small.danger', { title: $t('Vorlage löschen'), onclick: () => o.ops.deleteTemplate(x.id) }, '✕')))) : null,
     h('div.row',
-      h('label.field', h('span', 'Name der neuen Vorlage'), h('input', { placeholder: 'z. B. Skitour', oninput: (e) => { name = e.target.value; } })),
-      h('button.btn.small.primary', { onclick: () => { if (name.trim()) o.ops.saveTemplate(name.trim()); } }, 'Aktuelle Liste speichern')));
+      h('label.field', h('span', $t('Name der neuen Vorlage')), h('input', { placeholder: $t('z. B. Skitour'), oninput: (e) => { name = e.target.value; } })),
+      h('button.btn.small.primary', { onclick: () => { if (name.trim()) o.ops.saveTemplate(name.trim()); } }, $t('Aktuelle Liste speichern'))));
 }
 
 export function renderGear(box, o) {
@@ -493,21 +496,21 @@ export function renderGear(box, o) {
     const off = sugg.filter((it) => !isOn(it));
     if (sugg.length || evalRes.missing.length) {
       const list = h('div.sugg-list');
-      for (const it of sugg) put(list, h(`div.sugg${isOn(it) ? '' : '.off'}`, h('span.sugg-name', it.name, isOn(it) ? '' : h('span.muted.small', ' (nicht angehakt)')), h('span.sugg-why', evalRes.suggested.get(it.id))));
+      for (const it of sugg) put(list, h(`div.sugg${isOn(it) ? '' : '.off'}`, h('span.sugg-name', tx(it.name), isOn(it) ? '' : h('span.muted.small', $t(' (nicht angehakt)'))), h('span.sugg-why', evalRes.suggested.get(it.id))));
       put(box, h('details.card', { open: true },
-        h('summary', `💡 Vorschläge für diese Tour (${sugg.length})`),
-        h('p.muted.small', 'Diese Teile sind automatisch in der Packliste angehakt – mit Begründung. Du kannst sie jederzeit abwählen.'),
-        off.length ? h('button.btn.small', { onclick: () => o.ops.checkSuggested() }, `✓ Alle Vorschläge anhaken (${off.length})`) : null,
+        h('summary', $t('💡 Vorschläge für diese Tour ({0})', sugg.length)),
+        h('p.muted.small', $t('Diese Teile sind automatisch in der Packliste angehakt – mit Begründung. Du kannst sie jederzeit abwählen.')),
+        off.length ? h('button.btn.small', { onclick: () => o.ops.checkSuggested() }, $t('✓ Alle Vorschläge anhaken ({0})', off.length)) : null,
         list,
         evalRes.missing.length ? h('div.missing',
-          h('b.small', 'Nicht in deinem Inventar:'),
+          h('b.small', $t('Nicht in deinem Inventar:')),
           evalRes.missing.map((m) => h('div.sugg', h('span.sugg-name', m.name), h('span.sugg-why', m.why)))) : null));
     }
   }
   if (water) {
     put(box, h('div.card.water',
-      h('b', `💧 Wasser: ${fmt1(water.carry)} l mitnehmen`),
-      h('div.small', `Bedarf ca. ${fmt1(water.rate)} l pro Stunde (bis ${fmtInt(water.hot)} °C), pro Tag ca. ${fmt1(water.total)} l. `
+      h('b', $t('💧 Wasser: {0} l mitnehmen', fmt1(water.carry))),
+      h('div.small', $t('Bedarf ca. {0} l pro Stunde (bis {1} °C), pro Tag ca. {2} l. ', fmt1(water.rate), fmtInt(water.hot), fmt1(water.total))
         + (water.gapText || ''))));
   }
   put(box, extraCards, templatesCard(o));
@@ -528,12 +531,12 @@ export function renderGear(box, o) {
   const foodKg = food ? food.weightKg : 0;
   put(box,
     h('div.card.totals',
-      h('div', h('span.muted', 'Ausrüstung im Rucksack'), h('b', `${fmt1(total / 1000)} kg`)),
-      h('div', h('span.muted', '+ Wasser + Proviant'), h('b', `${fmt1(waterKg)} + ${fmt1(foodKg)} kg`)),
-      h('div', h('span.muted', 'Gesamt auf dem Rücken'), h('b.big', `${fmt1(total / 1000 + waterKg + foodKg)} kg`)),
-      h('div', h('span.muted', 'Am Körper'), h('b', `${fmt1(worn / 1000)} kg`)),
-      h('div', h('span.muted', 'Abgehakt'), h('b', `${packed} / ${count}`))),
-    h('p.muted.small', 'Linkes Kästchen: kommt mit. Rechts: schon eingepackt bzw. erledigt. Auf einen Namen klicken zum Bearbeiten.'));
+      h('div', h('span.muted', $t('Ausrüstung im Rucksack')), h('b', `${fmt1(total / 1000)} kg`)),
+      h('div', h('span.muted', $t('+ Wasser + Proviant')), h('b', $t('{0} + {1} kg', fmt1(waterKg), fmt1(foodKg)))),
+      h('div', h('span.muted', $t('Gesamt auf dem Rücken')), h('b.big', `${fmt1(total / 1000 + waterKg + foodKg)} kg`)),
+      h('div', h('span.muted', $t('Am Körper')), h('b', `${fmt1(worn / 1000)} kg`)),
+      h('div', h('span.muted', $t('Abgehakt')), h('b', `${packed} / ${count}`))),
+    h('p.muted.small', $t('Linkes Kästchen: kommt mit. Rechts: schon eingepackt bzw. erledigt. Auf einen Namen klicken zum Bearbeiten.')));
 
   // Liste nach Kategorien
   const listBox = h('div.gear-list');
@@ -542,10 +545,10 @@ export function renderGear(box, o) {
     const ex = extras.filter((x) => x.cat === cat);
     const locked = LOCKED_CATS.includes(cat);
     const head = h('div.cat-head',
-      h('h4', cat),
+      h('h4', tx(cat)),
       h('span.cat-tools',
-        h('button.btn.tiny', { title: 'Neues Teil in dieser Kategorie', onclick: () => { openEd = { type: 'new', id: cat }; o.ops.rerender(); } }, '＋'),
-        locked ? null : h('button.btn.tiny', { title: 'Kategorie umbenennen, verschieben oder löschen', onclick: () => { openEd = { type: 'cat', id: cat }; o.ops.rerender(); } }, '✎')));
+        h('button.btn.tiny', { title: $t('Neues Teil in dieser Kategorie'), onclick: () => { openEd = { type: 'new', id: cat }; o.ops.rerender(); } }, '＋'),
+        locked ? null : h('button.btn.tiny', { title: $t('Kategorie umbenennen, verschieben oder löschen'), onclick: () => { openEd = { type: 'cat', id: cat }; o.ops.rerender(); } }, '✎')));
     const rows = [];
     if (openEd?.type === 'cat' && openEd.id === cat) rows.push(categoryEditor(cat, o));
     if (openEd?.type === 'new' && openEd.id === cat) rows.push(newItemEditor(cat, o));
@@ -556,34 +559,34 @@ export function renderGear(box, o) {
       const note = sel[it.id]?.note;
       const weight = it.id === 'proviant' && food ? food.weightKg * 1000 : (it.g || 0) * q;
       rows.push(h(`div.gear-row${on ? '.on' : ''}${isPacked(it) ? '.packed' : ''}`,
-        h('label.g-on', { title: 'Für diese Tour mitnehmen' },
+        h('label.g-on', { title: $t('Für diese Tour mitnehmen') },
           h('input', { type: 'checkbox', checked: on, onchange: (e) => o.onToggle(it.id, 'on', e.target.checked) })),
-        h('span.g-name', { title: 'Klicken zum Bearbeiten', onclick: () => { openEd = { type: 'item', id: it.id }; o.ops.rerender(); } },
-          qtyText(q), it.name, why && on ? h('span.g-why', ` – ${why}`) : null, note ? h('span.g-note', ` · ${note}`) : null),
+        h('span.g-name', { title: $t('Klicken zum Bearbeiten'), onclick: () => { openEd = { type: 'item', id: it.id }; o.ops.rerender(); } },
+          qtyText(q), tx(it.name), why && on ? h('span.g-why', ` – ${why}`) : null, note ? h('span.g-note', ` · ${note}`) : null),
         h('span.g-w', weight ? `${fmtInt(weight)} g` : ''),
-        on ? h('label.g-packed', { title: 'Eingepackt / erledigt' },
+        on ? h('label.g-packed', { title: $t('Eingepackt / erledigt') },
           h('input', { type: 'checkbox', checked: isPacked(it), onchange: (e) => o.onToggle(it.id, 'packed', e.target.checked) }),
-          h('span', it.cat === 'Aufgaben' ? 'erledigt' : 'gepackt')) : h('span')));
+          h('span', it.cat === 'Aufgaben' ? $t('erledigt') : 'gepackt')) : h('span')));
       if (openEd?.type === 'item' && openEd.id === it.id) rows.push(itemEditor(it, sel[it.id], o));
     }
     for (const x of ex) {
       rows.push(h(`div.gear-row.on.extra${x.packed ? '.packed' : ''}`,
-        h('span.g-on', h('span.badge', { title: 'Nur für diese Tour' }, 'Tour')),
-        h('span.g-name', { title: 'Klicken zum Bearbeiten', onclick: () => { openEd = { type: 'extra', id: x.id }; o.ops.rerender(); } },
+        h('span.g-on', h('span.badge', { title: $t('Nur für diese Tour') }, $t('Tour'))),
+        h('span.g-name', { title: $t('Klicken zum Bearbeiten'), onclick: () => { openEd = { type: 'extra', id: x.id }; o.ops.rerender(); } },
           qtyText(x.qty || 1), x.name, x.note ? h('span.g-note', ` · ${x.note}`) : null),
         h('span.g-w', x.g ? `${fmtInt(x.g * (x.qty || 1))} g` : ''),
         h('label.g-packed', h('input', { type: 'checkbox', checked: !!x.packed, onchange: (e) => o.ops.updateExtra(x.id, { packed: e.target.checked }) }),
-          h('span', cat === 'Aufgaben' ? 'erledigt' : 'gepackt'))));
+          h('span', cat === 'Aufgaben' ? $t('erledigt') : 'gepackt'))));
       if (openEd?.type === 'extra' && openEd.id === x.id) rows.push(extraEditor(x, o));
     }
-    if (!items.length && !ex.length && !rows.length) rows.push(h('p.muted.small', 'Noch leer – mit ＋ ein Teil hinzufügen.'));
+    if (!items.length && !ex.length && !rows.length) rows.push(h('p.muted.small', $t('Noch leer – mit ＋ ein Teil hinzufügen.')));
     put(listBox, h('div.gear-cat', head, rows));
   }
   put(box, listBox,
     openEd?.type === 'newcat' ? categoryEditor('', o, true) : null,
     h('div.row',
-      h('button.btn.small', { onclick: () => { openEd = { type: 'newcat' }; o.ops.rerender(); } }, '＋ Neue Kategorie'),
-      h('button.btn.small', { onclick: o.onEditInventory }, '☰ Alle Teile als Tabelle bearbeiten')));
+      h('button.btn.small', { onclick: () => { openEd = { type: 'newcat' }; o.ops.rerender(); } }, $t('＋ Neue Kategorie')),
+      h('button.btn.small', { onclick: o.onEditInventory }, $t('☰ Alle Teile als Tabelle bearbeiten'))));
 }
 
 export function resetGearEditor() { openEd = null; }
@@ -601,28 +604,31 @@ export function packWeightKg(gear, tourGear, evalRes) {
 }
 
 // ----------------------------------------------------------------- Alle Teile als Tabelle (Dialog)
+const NEW_PART = () => $t('Neues Teil');
+const ADD_PART = () => $t('+ Teil hinzufügen');
+
 export function inventoryEditor(gear, categories = CATEGORIES) {
   const items = gear.map((g) => ({ ...g, tags: [...(g.tags || [])] }));
   const body = h('div.inv');
   const render = () => {
     body.replaceChildren(
-      h('p.muted.small', 'Schnelles Bearbeiten vieler Teile auf einmal. Gewicht in Gramm. „Immer“ = kommt bei jeder Tour auf die Liste. '
-        + 'Wann ein Teil vorgeschlagen wird, stellst du am einfachsten in der Packliste ein (auf den Namen klicken).'),
+      h('p.muted.small', $t('Schnelles Bearbeiten vieler Teile auf einmal. Gewicht in Gramm. „Immer“ = kommt bei jeder Tour auf die Liste. ')
+        + $t('Wann ein Teil vorgeschlagen wird, stellst du am einfachsten in der Packliste ein (auf den Namen klicken).')),
       h('table.inv-table',
-        h('tr', h('th', 'Name'), h('th', 'Kategorie'), h('th', 'Gramm'), h('th', 'Immer'), h('th', '')),
+        h('tr', h('th', $t('Name')), h('th', $t('Kategorie')), h('th', $t('Gramm')), h('th', $t('Immer')), h('th', '')),
         items.map((it, i) => h('tr',
-          h('td', h('input', { value: it.name, oninput: (e) => { it.name = e.target.value; } })),
+          h('td', h('input', { value: tx(it.name), oninput: (e) => { it.name = e.target.value; } })),
           h('td', h('select', { onchange: (e) => { it.cat = e.target.value; } },
-            categories.map((c) => h('option', { value: c, selected: c === it.cat }, c)))),
+            categories.map((c) => h('option', { value: c, selected: c === it.cat }, tx(c))))),
           h('td', h('input.num', { type: 'number', min: 0, step: 10, value: it.g, oninput: (e) => { it.g = Number(e.target.value) || 0; } })),
           h('td.c', h('input', { type: 'checkbox', checked: it.always, onchange: (e) => { it.always = e.target.checked; } })),
-          h('td', h('button.btn.small.danger', { title: 'Entfernen', onclick: () => { items.splice(i, 1); render(); } }, '✕'))))),
+          h('td', h('button.btn.small.danger', { title: $t('Entfernen'), onclick: () => { items.splice(i, 1); render(); } }, '✕'))))),
       h('div.row',
-        h('button.btn', { onclick: () => { items.push({ id: uid(), name: 'Neues Teil', cat: 'Sonstiges', g: 0, tags: [], always: false }); render(); body.querySelector('tr:last-child input')?.focus(); } }, '+ Teil hinzufügen'),
+        h('button.btn', { onclick: () => { items.push({ id: uid(), name: NEW_PART(), cat: 'Sonstiges', g: 0, tags: [], always: false }); render(); body.querySelector('tr:last-child input')?.focus(); } }, ADD_PART()), // i18n-skip
         h('button.btn', { onclick: () => {
           for (const d of DEFAULT_GEAR) if (!items.some((x) => x.id === d.id)) items.push({ ...d, tags: [...d.tags] });
           render();
-        } }, 'Fehlende Standardteile ergänzen')),
+        } }, $t('Fehlende Standardteile ergänzen'))),
     );
   };
   render();

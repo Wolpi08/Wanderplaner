@@ -1,7 +1,14 @@
 import { net } from 'electron';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-export const APP_VERSION = '0.4.0';
-export const USER_AGENT = `Wanderplaner/${APP_VERSION} (private Desktop-App zur Tourenplanung)`;
+// Version und Projektadresse aus package.json – damit sich die App bei den Datendiensten korrekt ausweist
+let pkg = {};
+try { pkg = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8')); } catch { /* Standardwerte */ }
+export const APP_VERSION = pkg.version || '0.0.0';
+export const PROJECT_URL = pkg.homepage && !/\.local\b/.test(pkg.homepage) ? pkg.homepage : 'https://github.com/';
+export const USER_AGENT = `Wanderplaner/${APP_VERSION} (+${PROJECT_URL})`;
 
 // Begrenzt, wie viele Anfragen gleichzeitig an einen Dienst gehen.
 export class Limiter {

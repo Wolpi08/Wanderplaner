@@ -3,14 +3,15 @@
 import { SAC_INFO, FERRATA_COLOR, GLACIER_COLOR, fmtInt, fmt1, fmtTime } from './util.js';
 import { gradeAt } from './analysis.js';
 import { POI_ICON } from './map.js';
+import { $t } from './i18n.js';
 
 export const SLOPE_PROFILE = [
-  { min: 0, color: '#c9d3c0', label: 'unter 25°' },
+  { min: 0, color: '#c9d3c0', label: $t('unter 25°') },
   { min: 25, color: '#9ccc65', label: '25–30°' },
   { min: 30, color: '#f2cf1d', label: '30–35°' },
   { min: 35, color: '#ff8c00', label: '35–40°' },
   { min: 40, color: '#e12828', label: '40–45°' },
-  { min: 45, color: '#8c28aa', label: 'über 45°' },
+  { min: 45, color: '#8c28aa', label: $t('über 45°') },
 ];
 export function slopeColor(deg) {
   let c = SLOPE_PROFILE[0].color;
@@ -72,12 +73,12 @@ export class Profile {
     this.draw();
     const L = this.layout();
     const t = T.time ? new Date(T.time[i]) : null;
-    const what = T.gl?.[i] ? `Gletscher${T.glName[i] ? ` (${T.glName[i]})` : ''}`
-      : T.line[i] ? 'Luftlinie (ohne Weg)' : T.fer[i] ? `Klettersteig${T.wn[i] ? ` ${T.wn[i]}` : ''}` : SAC_INFO[T.sac[i]].label;
-    const day = this.stages.length > 1 ? `Tag ${T.stage[i] + 1} · ` : '';
-    this.tip.innerHTML = `<b>${fmt1(T.d[i] / 1000)} km</b> · ${fmtInt(T.ele[i])} m<br>`
-      + `${day}ca. ${fmtTime(t)} Uhr · Steigung ${fmtInt(gradeAt(T, i))} %<br>`
-      + `<span class="muted">${what}${T.slope[i] != null ? ` · Gelände ${fmtInt(T.slope[i])}°` : ''}</span>`;
+    const what = T.gl?.[i] ? $t('Gletscher{0}', T.glName[i] ? ` (${T.glName[i]})` : '')
+      : T.line[i] ? $t('Luftlinie (ohne Weg)') : T.fer[i] ? $t('Klettersteig{0}', T.wn[i] ? ` ${T.wn[i]}` : '') : SAC_INFO[T.sac[i]].label;
+    const day = this.stages.length > 1 ? $t('Tag {0} · ', T.stage[i] + 1) : '';
+    this.tip.innerHTML = $t('<b>{0} km</b> · {1} m<br>', fmt1(T.d[i] / 1000), fmtInt(T.ele[i]))
+      + $t('{0}ca. {1} Uhr · Steigung {2} %<br>', day, fmtTime(t), fmtInt(gradeAt(T, i)))
+      + $t('<span class="muted">{0}{1}</span>', what, T.slope[i] != null ? $t(' · Gelände {0}°', fmtInt(T.slope[i])) : '');
     this.tip.hidden = false;
     const x = this.xOf(T.d[i], L);
     const tw = this.tip.offsetWidth;
@@ -102,7 +103,7 @@ export class Profile {
     if (!T) {
       c.fillStyle = '#7a7a7a';
       c.textAlign = 'center';
-      c.fillText('Höhenprofil – klicke in die Karte, um Start und Ziel zu setzen', L.w / 2, L.h / 2);
+      c.fillText($t('Höhenprofil – klicke in die Karte, um Start und Ziel zu setzen'), L.w / 2, L.h / 2);
       return;
     }
     const plotW = L.w - L.l - L.rgt;
@@ -137,7 +138,7 @@ export class Profile {
         const xx = x(T.d[i]);
         if (xx - lastX < 34) continue;
         lastX = xx;
-        c.fillText(`${new Date(hr * 3600000).getHours()} Uhr`, xx, 12);
+        c.fillText($t('{0} Uhr', new Date(hr * 3600000).getHours()), xx, 12);
         c.strokeStyle = 'rgba(138,109,59,0.22)';
         c.beginPath(); c.moveTo(xx + 0.5, 16); c.lineTo(xx + 0.5, L.t + plotH); c.stroke();
       }
@@ -170,7 +171,7 @@ export class Profile {
           c.setLineDash([]);
         }
         c.fillStyle = '#4b3f8f'; c.textAlign = 'left';
-        c.fillText(`Tag ${st.index + 1}`, xx + 4, L.t + 10);
+        c.fillText($t('Tag {0}', st.index + 1), xx + 4, L.t + 10);
       }
       c.textAlign = 'center';
     }

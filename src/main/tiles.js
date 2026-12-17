@@ -132,15 +132,23 @@ function tilesForLine(line, z, marginM) {
   return set;
 }
 
+// Ehrenamtlich betriebene Kartenserver (OpenTopoMap, Waymarked Trails) bitten darum, keine großen Mengen
+// vorab zu laden. Für sie nur ein schmaler Streifen und höchstens 600 Kacheln.
+const COMMUNITY = new Set(['otm', 'hiking']);
+
 export function planPrefetch({ line, layers, zmin = 10, zmax = 16, marginM = 1000 }) {
   const jobs = [];
   for (const id of layers) {
     const layer = LAYERS[id];
     if (!layer) continue;
-    const top = Math.min(zmax, layer.maxzoom, id === 'terrain' ? 14 : 99);
+    const community = COMMUNITY.has(id);
+    const top = Math.min(zmax, layer.maxzoom, id === 'terrain' ? 14 : 99, community ? 15 : 99);
+    const mine = [];
     for (let z = zmin; z <= top; z++) {
-      for (const t of tilesForLine(line, z, z >= 15 ? Math.min(marginM, 500) : marginM)) jobs.push(`${id}/${t}`);
+      const margin = community ? 300 : z >= 15 ? Math.min(marginM, 500) : marginM;
+      for (const t of tilesForLine(line, z, margin)) mine.push(`${id}/${t}`);
     }
+    jobs.push(...(community ? mine.slice(0, 600) : mine));
   }
   return jobs;
 }

@@ -12,11 +12,11 @@
 <body>
   <header id="topbar">
     <div class="brand">⛰️ <span>Wanderplaner</span></div>
-    <input id="tour-name" class="tour-name" type="text" placeholder="Name der Tour" spellcheck="false">
+    <input id="tour-name" class="tour-name" type="text" placeholder="Name der Tour" data-t-placeholder spellcheck="false">
     <div class="top-actions">
-      <button class="btn" id="btn-new" title="Neue, leere Tour anlegen">＋ Neue Tour</button>
-      <button class="btn" id="btn-library" title="Gespeicherte Touren öffnen">📂 Meine Touren</button>
-      <button class="btn" id="btn-import" title="GPX-Datei (z. B. von einem Tourenportal) öffnen">⤓ GPX öffnen</button>
+      <button class="btn" id="btn-new" title="Neue, leere Tour anlegen" data-t-title data-t>＋ Neue Tour</button>
+      <button class="btn" id="btn-library" title="Gespeicherte Touren öffnen" data-t-title data-t>📂 Meine Touren</button>
+      <button class="btn" id="btn-import" title="GPX-, FIT- oder ZIP-Datei (z. B. von einem Tourenportal oder aus Garmin Connect) öffnen" data-t-title data-t>⤓ Track öffnen</button>
     </div>
     <div id="status" class="status" hidden><span class="spinner"></span><span id="status-text"></span></div>
   </header>
@@ -26,30 +26,30 @@
       <div id="map"></div>
       <div id="map-tools">
         <div class="search">
-          <input id="search" type="search" placeholder="🔍 Ort, Gipfel oder Hütte suchen …" spellcheck="false">
+          <input id="search" type="search" placeholder="🔍 Ort, Gipfel oder Hütte suchen …" data-t-placeholder spellcheck="false">
           <div id="search-results" hidden></div>
         </div>
         <div class="tool-row">
-          <select id="base-select" title="Hintergrundkarte"></select>
+          <select id="base-select" title="Hintergrundkarte" data-t-title></select>
         </div>
         <div class="tool-row toggles">
-          <label title="Markierte Wanderwege einblenden"><input type="checkbox" id="ov-hiking"> Wanderwege</label>
-          <label title="Geländeschattierung"><input type="checkbox" id="ov-hillshade"> Relief</label>
-          <label title="Gelände dreidimensional (rechte Maustaste ziehen zum Neigen)"><input type="checkbox" id="ov-3d"> 3D</label>
-          <label title="Hangneigung über 30° einfärben (wichtig bei Schnee/Lawinen)"><input type="checkbox" id="ov-slope"> Hangneigung</label>
+          <label title="Markierte Wanderwege einblenden" data-t-title data-t><input type="checkbox" id="ov-hiking"> Wanderwege</label>
+          <label title="Geländeschattierung" data-t-title data-t><input type="checkbox" id="ov-hillshade"> Relief</label>
+          <label title="Gelände dreidimensional (rechte Maustaste ziehen zum Neigen)" data-t-title><input type="checkbox" id="ov-3d"> 3D</label>
+          <label title="Hangneigung über 30° einfärben (wichtig bei Schnee/Lawinen)" data-t-title data-t><input type="checkbox" id="ov-slope"> Hangneigung</label>
         </div>
         <div class="tool-row slope-legend" id="slope-legend" hidden></div>
-        <div class="tool-row seg" title="Wie sollen neue Punkte verbunden werden?">
-          <span class="muted">Neue Punkte:</span>
-          <label><input type="radio" name="newmode" value="route" checked> Wanderweg</label>
-          <label><input type="radio" name="newmode" value="line"> Luftlinie</label>
+        <div class="tool-row seg" title="Wie sollen neue Punkte verbunden werden?" data-t-title>
+          <span class="muted" data-t>Neue Punkte:</span>
+          <label data-t><input type="radio" name="newmode" value="route" checked> Wanderweg</label>
+          <label data-t><input type="radio" name="newmode" value="line"> Luftlinie</label>
         </div>
         <div class="tool-row buttons">
-          <button class="btn small" id="btn-undo" title="Letzten Schritt rückgängig machen">↶ Zurück</button>
-          <button class="btn small" id="btn-reverse" title="Richtung umdrehen">⇄ Umdrehen</button>
-          <button class="btn small" id="btn-loop" title="Zurück zum Start (Rundtour)">⟲ Rundtour</button>
-          <button class="btn small" id="btn-fit" title="Ganze Route zeigen">⤢</button>
-          <button class="btn small danger" id="btn-clear" title="Alle Punkte entfernen">🗑</button>
+          <button class="btn small" id="btn-undo" title="Letzten Schritt rückgängig machen" data-t-title data-t>↶ Zurück</button>
+          <button class="btn small" id="btn-reverse" title="Richtung umdrehen" data-t-title data-t>⇄ Umdrehen</button>
+          <button class="btn small" id="btn-loop" title="Zurück zum Start (Rundtour)" data-t-title data-t>⟲ Rundtour</button>
+          <button class="btn small" id="btn-fit" title="Ganze Route zeigen" data-t-title>⤢</button>
+          <button class="btn small danger" id="btn-clear" title="Alle Punkte entfernen" data-t-title>🗑</button>
         </div>
       </div>
       <div id="alt-panel" class="alt-panel" hidden></div>
@@ -61,10 +61,10 @@
 
     <aside id="sidebar">
       <nav class="tabs">
-        <button data-tab="plan" class="active">🗺️ Tour</button>
-        <button data-tab="weather">🌦️ Wetter</button>
-        <button data-tab="gear">🎒 Ausrüstung</button>
-        <button data-tab="export">⌚ Garmin</button>
+        <button data-tab="plan" class="active" data-t>🗺️ Tour</button>
+        <button data-tab="weather" data-t>🌦️ Wetter</button>
+        <button data-tab="gear" data-t>🎒 Ausrüstung</button>
+        <button data-tab="export" data-t>⌚ Garmin</button>
       </nav>
       <div class="tab-body" id="tab-plan"></div>
       <div class="tab-body" id="tab-weather" hidden></div>

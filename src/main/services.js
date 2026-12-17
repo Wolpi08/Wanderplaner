@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Limiter, fetchJson, fetchWithTimeout, sleep } from './util.js';
+import { tm } from './lang.js';
 
 let cacheDir = null;
 export function initServices(dir) { cacheDir = dir; }
@@ -45,7 +46,7 @@ function parseTags(str) {
 
 function parseBrouter(data) {
   const f = data?.features?.[0];
-  if (!f) throw new Error('Keine Route erhalten');
+  if (!f) throw new Error(tm('Keine Route erhalten'));
   const coords = f.geometry.coordinates.map(([lon, lat, ele]) => [lon, lat, ele ?? null]);
   const msgs = f.properties.messages || [];
   const segs = [];
@@ -84,10 +85,13 @@ function parseBrouter(data) {
   };
 }
 
-export async function routeLeg({ from, to, sacLimit = 3, ferrata = -1, alt = 0 }) {
-  const key = [from.lat, from.lon, to.lat, to.lon].map((v) => v.toFixed(6)).join(',') + `|${sacLimit}|${ferrata}|${alt}`;
+// Standard: öffentlicher BRouter-Server; in den Einstellungen kann ein eigener (z. B. lokaler) eingetragen werden
+const DEFAULT_ROUTER = 'https://brouter.de/brouter';
+export async function routeLeg({ from, to, sacLimit = 3, ferrata = -1, alt = 0, server }) {
+  const base = typeof server === 'string' && /^https?:\/\/[^\s?#]+$/.test(server.trim()) ? server.trim().replace(/\/$/, '') : DEFAULT_ROUTER;
+  const key = [from.lat, from.lon, to.lat, to.lon].map((v) => v.toFixed(6)).join(',') + `|${sacLimit}|${ferrata}|${alt}|${base}`;
   if (legCache.has(key)) return legCache.get(key);
-  const url = 'https://brouter.de/brouter?lonlats='
+  const url = `${base}?lonlats=`
     + `${from.lon.toFixed(6)},${from.lat.toFixed(6)}|${to.lon.toFixed(6)},${to.lat.toFixed(6)}`
     + `&profile=hiking-mountain&alternativeidx=${alt}&format=geojson`
     + `&profile:SAC_scale_limit=${sacLimit}`
@@ -205,7 +209,7 @@ export async function climate({ points, date }) {
       } catch (e) { lastErr = e; }
       await sleep(250);
     }
-    if (ok < 3) throw lastErr || new Error('Keine Klimadaten verfügbar');
+    if (ok < 3) throw lastErr || new Error(tm('Keine Klimadaten verfügbar'));
     const clean = (a) => a.filter((v) => typeof v === 'number' && Number.isFinite(v));
     const mean = (a) => { const c = clean(a); return c.length ? c.reduce((s, v) => s + v, 0) / c.length : null; };
     const share = (a, f) => { const c = clean(a); return c.length ? c.filter(f).length / c.length : null; };

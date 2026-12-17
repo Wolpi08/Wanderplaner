@@ -2,6 +2,7 @@
 import { call } from './api.js';
 import { esc, asciiName } from './util.js';
 import { STEP } from './analysis.js';
+import { $t } from './i18n.js';
 
 const FIT_TYPE = { peak: 'summit', saddle: 'generic', hut: 'shelter', shelter: 'shelter', water: 'water', spring: 'water', food: 'food', lift: 'transport', bus: 'transport', train: 'transport' };
 const GPX_SYM = { peak: 'Summit', saddle: 'Summit', hut: 'Lodge', shelter: 'Lodge', water: 'Drinking Water', spring: 'Drinking Water', food: 'Restaurant', lift: 'Ski Resort', bus: 'Ground Transportation', train: 'Ground Transportation', danger: 'Danger Area' };
@@ -46,14 +47,14 @@ export function coursePoints(track, pois, points, turnaround, r = fullRange(trac
   // Beginn von Gletscher- und Klettersteigabschnitten als Warnpunkt
   for (const s of sections) {
     if (!inR(s.i0) || !['glacier', 'ferrata'].includes(s.kind)) continue;
-    out.push({ ...at(s.i0), name: s.kind === 'glacier' ? 'Gletscher' : `Klettersteig${s.grade ? ` ${s.grade}` : ''}`, type: 'danger', kind: 'danger' });
+    out.push({ ...at(s.i0), name: s.kind === 'glacier' ? $t('Gletscher') : $t('Klettersteig{0}', s.grade ? ` ${s.grade}` : ''), type: 'danger', kind: 'danger' });
   }
   // höchster Punkt des Bereichs, falls dort kein Gipfel eingetragen ist
   let top = r.i0;
   for (let i = r.i0; i <= r.i1; i++) if (track.ele[i] > track.ele[top]) top = i;
   const topD = track.d[top] - track.d[r.i0];
   if (!out.some((c) => c.kind === 'peak' && Math.abs(c.d - topD) < 300)) {
-    out.push({ ...at(top), name: turnaround ? `Top bis ${turnaround}` : 'Hoechster Pkt', type: 'summit', kind: 'top' });
+    out.push({ ...at(top), name: turnaround ? $t('Top bis {0}', turnaround) : $t('Hoechster Pkt'), type: 'summit', kind: 'top' });
   }
   return out.sort((a, b) => a.d - b.d);
 }
@@ -88,10 +89,10 @@ export async function buildFit(name, track, cps, r = fullRange(track), ascent = 
 // GPX lesen: Track- oder Routenpunkte (mehrere Segmente werden aneinandergehängt), mit Zeit falls vorhanden
 export function parseGpx(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if (doc.querySelector('parsererror')) throw new Error('Die Datei ist keine gültige GPX-Datei.');
+  if (doc.querySelector('parsererror')) throw new Error($t('Die Datei ist keine gültige GPX-Datei.'));
   let nodes = [...doc.getElementsByTagName('trkpt')];
   if (!nodes.length) nodes = [...doc.getElementsByTagName('rtept')];
-  if (nodes.length < 2) throw new Error('In der Datei wurde kein Track gefunden.');
+  if (nodes.length < 2) throw new Error($t('In der Datei wurde kein Track gefunden.'));
   const coords = nodes.map((n) => {
     const ele = n.getElementsByTagName('ele')[0];
     const time = n.getElementsByTagName('time')[0];

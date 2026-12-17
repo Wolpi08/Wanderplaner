@@ -1,23 +1,28 @@
 {
   "name": "wanderplaner",
   "productName": "Wanderplaner",
-  "version": "0.4.0",
+  "desktopName": "wanderplaner.desktop",
+  "version": "0.5.0",
   "description": "Wanderungen am PC planen: Karte, Höhenprofil, Gehzeit, Wetter, Ausrüstung, Garmin-Export",
   "type": "module",
   "main": "src/main/main.js",
   "author": {
-    "name": "Wanderplaner",
+    "name": "Wanderplaner contributors",
     "email": "wanderplaner@localhost"
   },
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "vendor": "node scripts/vendor.js",
-    "dist": "node scripts/vendor.js && electron-builder --linux deb"
+    "dist": "node scripts/vendor.js && electron-builder --linux deb",
+    "dist:linux": "node scripts/vendor.js && electron-builder --linux deb AppImage",
+    "dist:win": "node scripts/vendor.js && electron-builder --win nsis",
+    "dist:mac": "node scripts/vendor.js && electron-builder --mac dmg"
   },
   "build": {
     "appId": "de.wanderplaner.app",
     "productName": "Wanderplaner",
+    "copyright": "Wanderplaner contributors · MIT License",
     "files": [
       "src/**/*",
       "package.json",
@@ -25,12 +30,14 @@
     ],
     "linux": {
       "target": [
-        "deb"
+        "deb",
+        "AppImage"
       ],
       "category": "Utility",
       "icon": "build/icons",
       "synopsis": "Wanderungen planen und auf die Garmin übertragen",
-      "executableName": "wanderplaner"
+      "executableName": "wanderplaner",
+      "syncDesktopName": true
     },
     "deb": {
       "depends": [
@@ -44,6 +51,47 @@
         "libuuid1",
         "libsecret-1-0"
       ]
+    },
+    "appImage": {
+      "artifactName": "Wanderplaner-${version}-linux-x86_64.AppImage"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Wanderplaner",
+      "artifactName": "Wanderplaner-Setup-${version}-windows.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.travel",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true
+    },
+    "dmg": {
+      "artifactName": "Wanderplaner-${version}-mac.${ext}"
     },
     "publish": null
   },

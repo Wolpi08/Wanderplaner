@@ -1,3 +1,4 @@
+import { $t, LOCALE } from './i18n.js';
 // Kleine Hilfsfunktionen für Formatierung, Geometrie und DOM.
 
 export const R_EARTH = 6371008.8;
@@ -17,13 +18,13 @@ export function debounce(fn, ms) {
   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
 }
 
-const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
-const nf1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const fmtInt = (v) => (Number.isFinite(v) ? nf0.format(v) : '–');
 export const fmtKm = (m) => (Number.isFinite(m) ? `${nf1.format(m / 1000)} km` : '–');
 export const fmtM = (m) => (Number.isFinite(m) ? `${nf0.format(m)} m` : '–');
 export const fmt1 = (v) => (Number.isFinite(v) ? nf1.format(v) : '–');
-const nf2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const fmt2 = (v) => (Number.isFinite(v) ? nf2.format(v) : '–');
 
 export function fmtDur(hours) {
@@ -35,12 +36,12 @@ export function fmtDur(hours) {
 }
 export function fmtTime(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '–';
-  return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 }
 export function fmtDate(iso) {
   if (!iso) return '–';
   const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+  return d.toLocaleDateString(LOCALE, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 export function localIsoDate(d = new Date()) {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
@@ -113,21 +114,21 @@ export function toast(msg, kind = 'info', ms = 4000) {
 }
 
 export function asciiName(s) {
-  return String(s || 'Tour')
+  return String(s || $t('Tour'))
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-zA-Z0-9 _-]/g, '').trim().replace(/\s+/g, '_').slice(0, 40) || 'Tour';
+    .replace(/[^a-zA-Z0-9 _-]/g, '').trim().replace(/\s+/g, '_').slice(0, 40) || $t('Tour');
 }
 
 // Schwierigkeitsgrade (SAC-Skala) mit Farben wie in der Legende
 export const SAC_INFO = [
-  { label: 'Weg/Straße', short: '–', color: '#8d8d8d' },
-  { label: 'T1 Wandern', short: 'T1', color: '#d9a21b' },
-  { label: 'T2 Bergwandern', short: 'T2', color: '#e5711d' },
-  { label: 'T3 anspruchsv. Bergwandern', short: 'T3', color: '#d03b2f' },
-  { label: 'T4 Alpinwandern', short: 'T4', color: '#2f63c8' },
-  { label: 'T5 anspruchsv. Alpinwandern', short: 'T5', color: '#6a3cc0' },
-  { label: 'T6 schwieriges Alpinwandern', short: 'T6', color: '#111111' },
+  { label: $t('Weg/Straße'), short: '–', color: '#8d8d8d' },
+  { label: $t('T1 Wandern'), short: 'T1', color: '#d9a21b' },
+  { label: $t('T2 Bergwandern'), short: 'T2', color: '#e5711d' },
+  { label: $t('T3 anspruchsv. Bergwandern'), short: 'T3', color: '#d03b2f' },
+  { label: $t('T4 Alpinwandern'), short: 'T4', color: '#2f63c8' },
+  { label: $t('T5 anspruchsv. Alpinwandern'), short: 'T5', color: '#6a3cc0' },
+  { label: $t('T6 schwieriges Alpinwandern'), short: 'T6', color: '#111111' },
 ];
 export const FERRATA_COLOR = '#0b8a6b';
 export const GLACIER_COLOR = '#29a8e0';

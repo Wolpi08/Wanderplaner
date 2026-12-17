@@ -2,11 +2,12 @@
 // und eine eigene Startzeit; daraus ergeben sich die Uhrzeiten an jedem Punkt der Route.
 import { addDays, startDateTime } from './util.js';
 import { climb } from './analysis.js';
+import { $t } from './i18n.js';
 
 export const STAYS = {
-  huette: { label: 'Hütte (bewirtschaftet)', icon: '🏠' },
-  winterraum: { label: 'Winterraum / Selbstversorgerhütte', icon: '🏚️' },
-  biwak: { label: 'Biwak / Zelt', icon: '⛺' },
+  huette: { label: $t('Hütte (bewirtschaftet)'), icon: '🏠' },
+  winterraum: { label: $t('Winterraum / Selbstversorgerhütte'), icon: '🏚️' },
+  biwak: { label: $t('Biwak / Zelt'), icon: '⛺' },
 };
 
 // Etappe jeder Teilstrecke (leg j beginnt an Punkt j)
@@ -69,9 +70,9 @@ export function applySchedule(track, tour) {
       walkHours: track.walk[i1] - track.walk[i0], totalHours: track.clock[i1] - track.clock[i0],
       maxIdx, maxEle: track.ele[maxIdx],
       end: new Date(track.time[i1]),
-      endName: night ? (night.p.name || `Übernachtung ${k + 1}`) : (tour.points[tour.points.length - 1]?.name || 'Ziel'),
+      endName: night ? (night.p.name || $t('Übernachtung {0}', k + 1)) : (tour.points[tour.points.length - 1]?.name || $t('Ziel')),
       stay: night ? (night.p.stay || 'huette') : (tour.overnight ? 'huette' : null),
-      startName: k === 0 ? (tour.points[0]?.name || 'Start') : (nights[k - 1]?.p.name || `Übernachtung ${k}`),
+      startName: k === 0 ? (tour.points[0]?.name || $t('Start')) : (nights[k - 1]?.p.name || $t('Übernachtung {0}', k)),
     });
   });
   return stages;

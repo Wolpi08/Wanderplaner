@@ -5,9 +5,9 @@ const CHANNELS = new Set([
   'route:leg', 'weather:forecast', 'weather:days', 'weather:climate', 'pois:query', 'geo:search',
   'tours:list', 'tours:load', 'tours:save', 'tours:delete',
   'gear:load', 'gear:save', 'settings:load', 'settings:save',
-  'export:fit', 'garmin:detect', 'garmin:copy',
+  'export:fit', 'file:saveMany', 'shell:showItem', 'app:setLang', 'app:relaunch',
   'file:save', 'file:openGpx', 'print:pdf', 'shell:open', 'app:info',
-  'avalanche:get', 'activities:load', 'activities:save', 'activities:device', 'activities:files',
+  'avalanche:get', 'activities:load', 'activities:save', 'activities:files',
   'dgm1:profile', 'dgm1:slopeTile', 'offline:prefetch', 'backup:export', 'backup:read', 'backup:apply',
 ]);
 

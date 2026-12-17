@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fetchWithTimeout, Limiter } from './util.js';
 import { toUtm32 } from './utm.js';
+import { tm } from './lang.js';
 
 let cacheDir = null;
 export function initDgm1(dir) { cacheDir = join(dir, 'dgm1'); }
@@ -49,7 +50,7 @@ async function tile(e, n, download) {
           if (res.ok) return Buffer.from(await res.arrayBuffer());
         } catch { /* nächster Server */ }
       }
-      throw new Error('Download fehlgeschlagen');
+      throw new Error(tm('Download fehlgeschlagen'));
     });
     await mkdir(cacheDir, { recursive: true });
     if (!buf) { await writeFile(none, ''); remember(key, null); return null; }

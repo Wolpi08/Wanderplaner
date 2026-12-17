@@ -1,17 +1,25 @@
 # Wanderplaner – Anleitung
 
-Wanderungen am PC planen und auf die Garmin übertragen. Kostenlos, ohne Konto und ohne Abo.
+Wanderungen am PC planen und über Garmin Connect auf die Uhr übertragen. Kostenlos, ohne Konto und ohne Abo. Für Windows, Mac und Linux.
 
-## Installieren (Pop!_OS 24.04)
+*English: [GUIDE.md](GUIDE.md)*
 
-1. Die Datei `wanderplaner_0.4.0_amd64.deb` herunterladen (landet meist im Ordner *Downloads*).
-2. Ein Terminal öffnen (Super-Taste, „Terminal“ tippen) und diesen Befehl einfügen:
+## Installieren
 
-   ```bash
-   sudo apt install ~/Downloads/wanderplaner_0.4.0_amd64.deb
-   ```
+Die Dateien für alle Systeme gibt es auf der GitHub-Seite unter **Releases**. Ausführlich mit Bildschirmmeldungen: [LIESMICH.md](LIESMICH.md#installieren).
 
-3. Fertig: **Wanderplaner** erscheint im Anwendungsmenü.
+**Pop!_OS, Ubuntu, Debian, Mint:** `wanderplaner_0.5.0_amd64.deb` herunterladen (landet meist im Ordner *Downloads*), ein Terminal öffnen
+(Super-Taste, „Terminal“ tippen) und diesen Befehl einfügen:
+
+```bash
+sudo apt install ~/Downloads/wanderplaner_0.5.0_amd64.deb
+```
+
+**Windows:** `Wanderplaner-Setup-0.5.0-windows.exe` doppelklicken. Bei „Der Computer wurde durch Windows geschützt“ auf
+**Weitere Informationen → Trotzdem ausführen** klicken.
+
+**Mac:** `Wanderplaner-0.5.0-mac.dmg` öffnen und Wanderplaner in *Programme* ziehen. Beim ersten Start einmal unter
+**Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen** freigeben.
 
 Eine neue Version wird genauso installiert, deine Touren bleiben erhalten.
 
@@ -23,14 +31,39 @@ Eine neue Version wird genauso installiert, deine Touren bleiben erhalten.
 4. Rechts **Datum und Startzeit** eintragen. Dann siehst du Ankunftszeiten, Sonnenuntergang, spätesten Start und Umkehrzeit.
 5. Reiter **Wetter**: Wetter am Start, am Gipfel und am Ziel jeweils zur geplanten Uhrzeit. Darunter der „Bester Tag“-Vergleich für die nächsten 16 Tage.
 6. Reiter **Ausrüstung**: Packliste mit Vorschlägen samt Begründung, Wasserbedarf, Proviant und Rucksackgewicht. Auf einen Namen klicken = Teil bearbeiten.
-7. Reiter **Garmin**: Uhr per USB anschließen, „Uhr suchen“, „An Uhr senden“. Nach dem Abstecken ist die Tour unter *Navigation → Kurse* zu finden.
+7. Reiter **Garmin**: Tour als Datei speichern und mit Garmin Connect auf die Uhr schicken (siehe nächster Abschnitt).
+
+## Tour auf die Uhr bringen (Garmin Connect)
+
+Das geht unter Windows, Mac und Linux gleich, ohne Kabel:
+
+1. Im Reiter **Garmin** auf **⌚ Garmin-Kurs speichern (.fit)** klicken und einen Ordner wählen.
+   Bei Mehrtagestouren speichert **„Alle Etappen als FIT speichern“** jeden Tag als eigenen Kurs („Name T1“, „Name T2“ …).
+2. **🌐 Garmin Connect öffnen** (oder im Browser connect.garmin.com): *Training & Planung → Kurse → Importieren* und die Datei auswählen.
+3. Kurs speichern und **„An Gerät senden“** wählen.
+4. Uhr synchronisieren (Garmin-Connect-App am Handy oder Garmin Express am PC). Die Tour steht dann unter *Navigation → Kurse*.
+
+Die FIT-Datei enthält Gipfel, Hütten, Wasserstellen sowie Beginn von Gletscher- und Klettersteigabschnitten als Kurspunkte;
+ClimbPro zeigt die Anstiege. Nimmt Garmin Connect eine Datei nicht an, die GPX-Datei verwenden.
 
 Tipps:
 
-- **⤓ GPX öffnen** lädt Touren von Tourenportalen (Alpenvereinaktiv, Bergfex usw.) und rechnet Zeit, Wetter und Packliste dafür aus.
+- **⤓ Track öffnen** lädt GPX-, FIT- oder ZIP-Dateien, z. B. Touren von Tourenportalen (Alpenvereinaktiv, Bergfex usw.) oder aus Garmin Connect, und rechnet Zeit, Wetter und Packliste dafür aus.
 - Unter **⚙️ Tempo, Pausen & Wegwahl** stellst du dein Gehtempo ein und wie schwierig die Wege sein dürfen (T1–T6, Klettersteige).
 - **Strg+Z** macht den letzten Schritt rückgängig.
 - Rechte Maustaste gedrückt halten und ziehen kippt bzw. dreht die Karte (besonders schön mit „3D“).
+
+## Neu in Version 0.5
+
+- **Garmin Connect statt Kabel:** Die Tour wird als Datei gespeichert und über Garmin Connect an die Uhr geschickt – auf allen Systemen gleich (siehe oben).
+- **Tempo lernen** jetzt aus Dateien: In Garmin Connect eine Aktivität öffnen → Zahnrad (⚙) → „Original exportieren“. Die ZIP-Datei unter
+  „⚙️ Tempo, Pausen & Wegwahl“ → „📈 Tempo aus meinen Garmin-Aufzeichnungen lernen“ → „📂 Aufzeichnungen wählen“ einlesen (mehrere auf einmal möglich).
+- **Warnhinweis:** Wetter- und Lawinenberichte sind eine Planungshilfe – in den Bergen ändert sich vieles schnell. Der Hinweis erscheint beim ersten Start,
+  im Reiter „Wetter“, beim Lawinenbericht und auf dem Tourenzettel.
+- **Englisch:** Die App gibt es jetzt auch auf Englisch. Umschalten unter „⚙️ Tempo, Pausen & Wegwahl“ → „Sprache / Language“.
+- **Windows und Mac:** Die App läuft jetzt auch dort. Daten zwischen den Systemen mitnehmen: „📂 Meine Touren“ → „💾 Datensicherung erstellen“ und auf dem anderen Computer einspielen.
+- **Eigener Routing-Server** (für Vielplaner): „⚙️ Tempo, Pausen & Wegwahl“ → „Erweitert“.
+- **Behoben:** Bei Mehrtagestouren stand die Übernachtungshütte im Zeitplan doppelt und die Tage waren durcheinander.
 
 ## Neu in Version 0.4: Ausrüstung selbst gestalten
 
@@ -63,8 +96,8 @@ Tipps:
 - **Hangneigung:** Häkchen „Hangneigung“ in der Karte färbt Gelände über 30° ein (gelb, orange, rot, lila). Unter dem Höhenprofil kannst du auf „Hangneigung“ umschalten.
 - **Lawinenlage:** Im Reiter „Wetter“ steht der aktuelle Lagebericht für deine Route (Bayern, Österreich, Südtirol, Schweiz …) mit Gefahrenstufe, Lawinenproblemen und Text.
 - **Gletscher & Klettersteige:** werden auf der Route farbig hervorgehoben (Gletscher eisblau, Klettersteig grün). Unter „Besondere Abschnitte“ stehen Länge, Schwierigkeit und Tipps.
-- **Mein Tempo:** „⚙️ Tempo, Pausen & Wegwahl“ → „📈 Tempo aus meinen Garmin-Aufzeichnungen lernen“. Die App liest deine Aufzeichnungen von der Uhr
-  (oder .fit/.gpx-Dateien) und berechnet, wie schnell du im Vergleich zur Norm gehst und wie viel Pause du machst.
+- **Mein Tempo:** „⚙️ Tempo, Pausen & Wegwahl“ → „📈 Tempo aus meinen Garmin-Aufzeichnungen lernen“. Die App liest deine Aufzeichnungen
+  (.zip/.fit/.gpx aus Garmin Connect) und berechnet, wie schnell du im Vergleich zur Norm gehst und wie viel Pause du machst.
 - **Ausrüstung:** deine Teile sind im Inventar (Gaskocher, Steigeisen, Pickel, Schneeschuhe, LVS, Sonde, Schaufel, Isomatte, Schlafsack, Gletscherbrille …).
   Der Kocher kommt mit Gas-Empfehlung je nach Temperatur, der Schlafsack nach Nachttemperatur.
 - **Proviant:** Kalorienverbrauch, Snack-Zeiten, Gipfel-Brotzeit oder Einkehr, Verpflegung bei Selbstversorgung – mit Gewicht im Rucksack.
@@ -86,18 +119,25 @@ Bereits angesehene Kartengebiete werden gespeichert und funktionieren auch ohne 
 
 ## Wo meine Daten liegen
 
-- Touren, Ausrüstung, Einstellungen: `~/.config/Wanderplaner/daten/` (normale JSON-Dateien, gut zum Sichern)
-- Zwischenspeicher für Karten: `~/.cache/wanderplaner/` (darf jederzeit gelöscht werden)
+| System | Touren, Ausrüstung, Einstellungen | Karten-Zwischenspeicher (darf gelöscht werden) |
+|---|---|---|
+| Linux | `~/.config/Wanderplaner/daten/` | `~/.cache/wanderplaner/` |
+| Windows | `%APPDATA%\Wanderplaner\daten\` | `%LOCALAPPDATA%\Wanderplaner\Cache\` |
+| Mac | `~/Library/Application Support/Wanderplaner/daten/` | `~/Library/Caches/Wanderplaner/` |
+
+Die Daten sind normale JSON-Dateien. Einfacher geht es mit „📂 Meine Touren“ → „💾 Datensicherung erstellen“.
 
 ## Deinstallieren
 
-```bash
-sudo apt remove wanderplaner
-```
+- **Linux:** `sudo apt remove wanderplaner`
+- **Windows:** *Einstellungen → Apps → Installierte Apps → Wanderplaner → Deinstallieren*
+- **Mac:** Wanderplaner aus *Programme* in den Papierkorb ziehen
+
+Deine Touren bleiben dabei erhalten (Ordner siehe oben).
 
 ## Grenzen (ehrlich gesagt)
 
-- Zeiten, Wetter und Vorschläge sind Planungshilfen, keine Garantie. Vor Ort selbst entscheiden.
+- Zeiten, Wetter, Lawinenlage und Vorschläge sind Planungshilfen, keine Garantie. In den Bergen ändert sich das Wetter oft schneller als jeder Bericht – vor der Tour den aktuellen offiziellen Lawinen- und Wetterbericht lesen, unterwegs selbst beobachten und im Zweifel umkehren.
 - Hütten-Öffnungszeiten aus OpenStreetMap sind nicht immer aktuell: vorher bei der Hütte nachfragen.
 - Hangneigung außerhalb Bayerns aus 10–30-m-Höhendaten: kleine Steilstufen und Rinnen werden unterschätzt. In Bayern genauer (1 m), aber trotzdem nur eine Planungshilfe – vor Ort selbst beurteilen.
 - Offline geht nur die Karte; Routing, Wetter und Lawinenbericht brauchen Internet.

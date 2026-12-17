@@ -2,6 +2,7 @@
 import { tileUrl } from './api.js';
 import { SAC_INFO, FERRATA_COLOR, GLACIER_COLOR, h } from './util.js';
 import { slopeTile } from './dem.js';
+import { $t, LANG } from './i18n.js';
 
 // Hangneigungs-Kacheln werden im Programm selbst aus dem Geländemodell berechnet
 maplibregl.addProtocol('slope', async (params) => {
@@ -9,20 +10,25 @@ maplibregl.addProtocol('slope', async (params) => {
   return { data: await slopeTile(z, x, y) };
 });
 
-const OSM = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende';
+const link = (url, text) => `<a href="${url}">${text}</a>`;
+const OSM = $t('© {0}-Mitwirkende', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'));
+const YEAR = new Date().getFullYear();
 export const BASES = [
-  { id: 'otm', name: 'Topokarte (OpenTopoMap)', maxzoom: 17,
-    attribution: `Karte © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA) · Daten ${OSM}, SRTM` },
-  { id: 'topplus', name: 'Deutschland – amtliche Karte (BKG)', maxzoom: 18,
-    attribution: '© <a href="https://www.bkg.bund.de">Bundesamt für Kartographie und Geodäsie</a> 2026, dl-de/by-2-0' },
-  { id: 'bmap', name: 'Österreich – basemap.at', maxzoom: 19,
-    attribution: 'Datenquelle: <a href="https://basemap.at">basemap.at</a>' },
-  { id: 'bmaportho', name: 'Luftbild Österreich (basemap.at)', maxzoom: 19,
-    attribution: 'Datenquelle: <a href="https://basemap.at">basemap.at</a>' },
-  { id: 's2', name: 'Satellit Europa (Sentinel-2)', maxzoom: 15,
-    attribution: 'Sentinel-2 cloudless – <a href="https://s2maps.eu">s2maps.eu</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)' },
+  { id: 'otm', name: $t('Topokarte (OpenTopoMap)'), maxzoom: 17,
+    attribution: $t('Karte © {0} (CC-BY-SA) · Daten {1}, SRTM', link('https://opentopomap.org', 'OpenTopoMap'), OSM) },
+  { id: 'topplus', name: $t('Deutschland – amtliche Karte (BKG)'), maxzoom: 18,
+    attribution: `© ${link('https://www.bkg.bund.de', 'Bundesamt für Kartographie und Geodäsie')} (${YEAR}), dl-de/by-2-0` },
+  { id: 'bmap', name: $t('Österreich – basemap.at'), maxzoom: 19,
+    attribution: $t('Datenquelle: {0}', link('https://basemap.at', 'basemap.at')) },
+  { id: 'bmaportho', name: $t('Luftbild Österreich (basemap.at)'), maxzoom: 19,
+    attribution: $t('Datenquelle: {0}', link('https://basemap.at', 'basemap.at')) },
+  { id: 's2', name: $t('Satellit Europa (Sentinel-2)'), maxzoom: 15,
+    // i18n-skip (feste Quellenangabe nach Vorgabe von EOX)
+    attribution: `Sentinel-2 cloudless – ${link('https://s2maps.eu', 's2maps.eu')} by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)` },
 ];
-const DEM_ATTR = 'Höhen: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a> (SRTM, EU-DEM © Copernicus, data.gv.at) · Bayern: DGM1 © <a href="https://geodaten.bayern.de/opengeodata/">Bayerische Vermessungsverwaltung</a> (CC BY 4.0)';
+const DEM_ATTR = $t('Höhen: {0} (SRTM, EU-DEM © Copernicus, data.gv.at) · Bayern: DGM1 © {1} (CC BY 4.0)',
+  link('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Mapzen Terrain Tiles'),
+  link('https://geodaten.bayern.de/opengeodata/', 'Bayerische Vermessungsverwaltung'));
 
 export const POI_ICON = {
   peak: '⛰️', saddle: '⛰', hut: '🏠', shelter: '🛖', water: '🚰', spring: '💧', food: '🍽️', bus: '🚌', train: '🚆', lift: '🚡', glacier: '🧊',
@@ -42,7 +48,7 @@ export class MapView {
     sources.dem = { type: 'raster-dem', tiles: [tileUrl('terrain')], tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: DEM_ATTR };
     sources['dem-hs'] = { type: 'raster-dem', tiles: [tileUrl('terrain')], tileSize: 256, maxzoom: 15, encoding: 'terrarium' };
     sources.hiking = { type: 'raster', tiles: [tileUrl('hiking')], tileSize: 256, maxzoom: 18,
-      attribution: 'Wanderwege: <a href="https://hiking.waymarkedtrails.org">Waymarked Trails</a>' };
+      attribution: $t('Wanderwege: {0}', link('https://hiking.waymarkedtrails.org', 'Waymarked Trails')) };
     layers.push({ id: 'hillshade', type: 'hillshade', source: 'dem-hs', layout: { visibility: 'none' },
       paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#3d3d3d', 'hillshade-highlight-color': '#ffffff' } });
     sources.slope = { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, minzoom: 11, maxzoom: 16 };
@@ -219,9 +225,9 @@ export class MapView {
       const isEnd = i === points.length - 1 && points.length > 1;
       const night = !isStart && !isEnd && p.overnight;
       if (night) nightNo++;
-      const label = isStart ? 'S' : isEnd ? 'Z' : night ? `Ü${nightNo}` : String(i);
+      const label = isStart ? 'S' : isEnd ? (LANG === 'en' ? 'F' : 'Z') : night ? `${LANG === 'en' ? 'N' : 'Ü'}${nightNo}` : String(i);
       const el = h(`div.pt-marker${isStart ? '.start' : ''}${isEnd ? '.end' : ''}${night ? '.night' : ''}`,
-        { title: p.name || (night ? 'Übernachtung' : '') }, label);
+        { title: p.name || (night ? $t('Übernachtung') : '') }, label);
       const fixed = legsMode?.[i - 1] === 'track' || legsMode?.[i] === 'track';
       const m = new maplibregl.Marker({ element: el, draggable: !fixed })
         .setLngLat([p.lon, p.lat])
