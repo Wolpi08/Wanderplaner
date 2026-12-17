@@ -8,15 +8,15 @@ Plan hikes on your computer and send them to your watch with Garmin Connect. Fre
 
 The files for all systems are on the GitHub page under **Releases**. Detailed steps, including the warning messages you may see, are in [README.md](README.md#install).
 
-**Windows:** double-click `Wanderplaner-Setup-0.5.1-windows.exe`. If you see "Windows protected your PC", click **More info → Run anyway**.
+**Windows:** double-click `Wanderplaner-Setup-0.5.2-windows.exe`. If you see "Windows protected your PC", click **More info → Run anyway**.
 
-**Mac:** open `Wanderplaner-0.5.1-mac.dmg` and drag Wanderplaner into *Applications*. The first time, allow it once under
+**Mac:** open `Wanderplaner-0.5.2-mac.dmg` and drag Wanderplaner into *Applications*. The first time, allow it once under
 **System Settings → Privacy & Security → Open Anyway**.
 
-**Ubuntu, Debian, Pop!_OS, Mint:** download `wanderplaner_0.5.1_amd64.deb` and run in a terminal:
+**Ubuntu, Debian, Pop!_OS, Mint:** download `wanderplaner_0.5.2_amd64.deb` and run in a terminal:
 
 ```bash
-sudo apt install ~/Downloads/wanderplaner_0.5.1_amd64.deb
+sudo apt install ~/Downloads/wanderplaner_0.5.2_amd64.deb
 ```
 
 Install a new version the same way. Your tours are kept.

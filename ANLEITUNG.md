@@ -8,17 +8,17 @@ Wanderungen am PC planen und über Garmin Connect auf die Uhr übertragen. Koste
 
 Die Dateien für alle Systeme gibt es auf der GitHub-Seite unter **Releases**. Ausführlich mit Bildschirmmeldungen: [LIESMICH.md](LIESMICH.md#installieren).
 
-**Pop!_OS, Ubuntu, Debian, Mint:** `wanderplaner_0.5.1_amd64.deb` herunterladen (landet meist im Ordner *Downloads*), ein Terminal öffnen
+**Pop!_OS, Ubuntu, Debian, Mint:** `wanderplaner_0.5.2_amd64.deb` herunterladen (landet meist im Ordner *Downloads*), ein Terminal öffnen
 (Super-Taste, „Terminal“ tippen) und diesen Befehl einfügen:
 
 ```bash
-sudo apt install ~/Downloads/wanderplaner_0.5.1_amd64.deb
+sudo apt install ~/Downloads/wanderplaner_0.5.2_amd64.deb
 ```
 
-**Windows:** `Wanderplaner-Setup-0.5.1-windows.exe` doppelklicken. Bei „Der Computer wurde durch Windows geschützt“ auf
+**Windows:** `Wanderplaner-Setup-0.5.2-windows.exe` doppelklicken. Bei „Der Computer wurde durch Windows geschützt“ auf
 **Weitere Informationen → Trotzdem ausführen** klicken.
 
-**Mac:** `Wanderplaner-0.5.1-mac.dmg` öffnen und Wanderplaner in *Programme* ziehen. Beim ersten Start einmal unter
+**Mac:** `Wanderplaner-0.5.2-mac.dmg` öffnen und Wanderplaner in *Programme* ziehen. Beim ersten Start einmal unter
 **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen** freigeben.
 
 Eine neue Version wird genauso installiert, deine Touren bleiben erhalten.
@@ -67,6 +67,7 @@ Tipps:
 - **Zwischenspeicher anzeigen und leeren** (0.5.1): „⚙️ Tempo, Pausen & Wegwahl“ → „💾 Zwischenspeicher“ zeigt, wie viel Platz Karten und Höhendaten belegen.
   „🗑 Zwischenspeicher leeren“ löscht sie (zweimal klicken zum Bestätigen); Touren, Ausrüstung und Einstellungen bleiben erhalten.
 - **Ortssuche** liefert die Namen jetzt in der Sprache der App (0.5.1).
+- **Behoben** (0.5.2): Das gelernte Tempo gilt jetzt für alle Touren, auch für ältere und nach einem Neustart. Die Zeiten älterer Touren werden beim Öffnen neu berechnet.
 
 ## Neu in Version 0.4: Ausrüstung selbst gestalten
 

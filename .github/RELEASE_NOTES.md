@@ -24,6 +24,7 @@ einem kostenpflichtigen Zertifikat signiert ist. So öffnest du sie trotzdem: si
 - Warning notice about weather and avalanche reports.
 - The settings show the size of the cache, and you can clear it there.
 - Fixed: in multi-day tours, the overnight hut appeared twice in the schedule.
+- Your learned pace now applies to all tours, also after a restart.
 
 **Deutsch**
 - Erste öffentliche Version für Windows, Mac und Linux, auf Deutsch und Englisch.
@@ -31,5 +32,6 @@ einem kostenpflichtigen Zertifikat signiert ist. So öffnest du sie trotzdem: si
 - Warnhinweis zu Wetter- und Lawinenberichten.
 - Die Einstellungen zeigen, wie viel Platz der Zwischenspeicher belegt, und er lässt sich dort leeren.
 - Behoben: Bei Mehrtagestouren stand die Übernachtungshütte doppelt im Zeitplan.
+- Das gelernte Tempo gilt jetzt für alle Touren, auch nach einem Neustart.
 
 `SHA256SUMS.txt` contains checksums of all files / enthält Prüfsummen aller Dateien.

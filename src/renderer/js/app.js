@@ -1269,13 +1269,18 @@ function openTour(t, opts = {}) {
   t.points ||= [];
   t.stageTimes ||= {};
   t.gear.extra ||= [];
+  // Tempo und Pausen sind persönlich: immer die aktuelle Einstellung verwenden, auch bei älteren Touren
+  const tempoChanged = t.tempo !== S.settings.tempo || t.pausePerHour !== S.settings.pausePerHour;
+  t.tempo = S.settings.tempo;
+  t.pausePerHour = S.settings.pausePerHour;
   resetGearEditor();
   S.track = null; S.stages = []; S.pois = []; S.glaciers = []; S.sections = []; S.poisState = 'none';
   S.wx = null; S.best = null; S.avalanche = null; S.history = [];
   $('tour-name').value = t.name;
   document.title = $t('{0} – Wanderplaner', t.name);
   map.setPois([]);
-  recompute({ fit: true, noSave: !opts.save });
+  // Wenn sich das Tempo geändert hat, die Tour mit den neuen Zeiten speichern (Übersicht in „Meine Touren“)
+  recompute({ fit: true, noSave: !opts.save && !(tempoChanged && t.points.length) });
 }
 
 async function openLibrary() {
