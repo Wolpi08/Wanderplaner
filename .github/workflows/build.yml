@@ -51,6 +51,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -60,5 +63,5 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
-          generate_release_notes: true
+          body_path: .github/RELEASE_NOTES.md
           fail_on_unmatched_files: true
